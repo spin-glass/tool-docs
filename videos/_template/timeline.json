@@ -1,0 +1,13 @@
+{
+ "fps": 30,
+ "scenes": [
+  {"id": "hook", "start": 0.4, "end": 3.0},
+  {"id": "recap", "start": 3.35, "end": 6.4}
+ ],
+ "sentences": {
+  "h1": {"start": 0.4, "end": 3.0, "speechEnd": 2.9, "text": "（雛形の文）", "scene": "hook", "words": []},
+  "r1": {"start": 3.35, "end": 5.2, "speechEnd": 5.1, "text": "（雛形の文）", "scene": "recap", "words": []}
+ },
+ "cues": {"hook_q": 0.5, "recap_1": 3.6},
+ "duration": 7.2
+}

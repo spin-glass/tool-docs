@@ -24,7 +24,6 @@ import {
 } from "../src/parts";
 import timeline from "./timeline.json";
 
-const ID = "2026-12-14-model-switch";
 const { tl, cue, sent, sceneSpan } = makeTimeline(timeline);
 
 // ---- 場面1：問い -------------------------------------------------------
@@ -326,7 +325,7 @@ const Recap: React.FC = () => {
 export const Scenes: React.FC = () => {
   const sec = useSec();
   return (
-    <VideoFrame id={ID} tl={tl}>
+    <VideoFrame tl={tl}>
       <Scene span={sceneSpan("hook")} sec={sec}>
         <Hook sec={sec} />
       </Scene>
