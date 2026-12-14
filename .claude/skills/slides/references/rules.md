@@ -30,6 +30,20 @@
 | `pace`（`<!-- pace: quick -->`） | 書かない（careful）か `quick`（急ぎ） | `quick`・`careful` 以外の値（gate-pace）。`quick` では lint の終了コードと Stop hook が止めるのを placeholder・image-missing・banned-word だけにする（ほかの block は出るが止めない） |
 | `motion`（デッキの YAML） | 書かない・`true`（動きあり、既定）か `false`（動きなし。最終状態で出し、段階送りもしない） | `true`・`false` 以外の値（`off`・`no` は Quarto では文字列になり、動きが止まらない） |
 
+### 画面の決まり（映して話す発表。`shared/screen_rules.md`、解説動画と共通）
+
+確認型・`density: document`・`motion: false`（配る・各自で読む）のデッキには当てない。どれも warning。
+
+| 規則 | 決まり | 何を見るか | 直し方 |
+|---|---|---|---|
+| question-missing | 5 冒頭に問い | 本編の最初の枚が、章ラベル「問い」でも、問いの見出し（？・か で終わる）でも、`parts.question` でもない | 1枚目を問いにする |
+| recap-missing | 5 最後にまとめ | 本編の最後の枚の章ラベルが「まとめ」「結論」でない | 持ち帰ることを並べる枚を最後に置く |
+| no-steps | 1 1文1変化 | ノートで3文以上話すのに、段階送り（`fragment`・`parts.step`・`parts.flow(stops=…)`・並び替え）が無い | 話す文ごとにクリックで出すか、話す文を減らす |
+| interval-text | 6 値は図に | 本文や図のコードに 0 をまたぐ区間を文字で書いた（`−571〜+137`） | `parts.interval` の数直線にする |
+| maker-note | 3 短い語と大きな数字 | 出典の行（`.source`）に作り方のメモ（GSAP・Flip・fragment・D2・スクショ など） | `::: notes` へ移す |
+
+いまどこか（5）は YAML の `progress: true`（`filters/progress.lua`）。話している所を指す（2）は `parts.focus(parts.step(…), …)` と `parts.flow(…, stops=[…])`。
+
 ### 文書型の密度（`density: document`）
 
 配布して読ませる文書型のデッキ（発表しない、読む人が1枚ずつ読む）だけ、YAML に `density: document` と書くと次の上限を緩める。宣言の無いデッキの判定は変えない。

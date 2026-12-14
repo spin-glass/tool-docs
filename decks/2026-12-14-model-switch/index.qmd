@@ -1,0 +1,157 @@
+---
+title: "新しいモデルを、全ユーザーに出していいか"
+subtitle: "画面の決まりの見本（解説動画 videos/2026-12-14-model-switch と同じ内容）。値は架空"
+progress: true   # 章の番号と右上の進み具合（いまどこか）
+---
+
+<!-- audience: 自分（画面の決まりの見本）。A/Bテストの有意差と信頼区間は知っている -->
+<!-- audience-knows: 解説動画の見本（videos/2026-12-14-model-switch）と、前のデッキ 2026-10-25-gsap-demo。「有意」「区間」「AUC」は使う -->
+<!-- audience-cares: 映して話すとき、いま話している所が聞き手に分かるか -->
+<!-- audience-does: 知っておく（スライドを作るときに同じ部品を使う） -->
+<!-- purpose: 発表用のスライドでも、動画の見本と同じく話している所が分かる画面にする -->
+<!-- action: 切替の判断を、有意か→伸びは十分か→コストに見合うかの順に見る -->
+<!-- minutes: 2 -->
+<!-- budget: 5 -->
+<!-- status: approved -->
+<!-- decided-by: 本人「Quarto版のスライドもRemotion版を参考に分かりやすくしてください」 2026-12-14 -->
+
+```{python}
+#| include: false
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path("../../.claude/skills/slides/scripts").resolve()))
+import parts
+
+# 解説動画の見本・gsap-demo と同じ架空の値
+ctr_lift = 11
+cost_up = 3.6
+margin = (-571, 137)   # 購入による粗利の変化の95%区間（万円/月）
+models = {"モデルA": (0.742, 7.1), "モデルB": (0.781, 7.9), "モデルC": (0.769, 8.3)}
+by_auc = sorted(models, key=lambda m: -models[m][0])
+by_ctr = sorted(models, key=lambda m: -models[m][1])
+assert by_auc[0] != by_ctr[0], "1位が入れ替わらないなら3枚目を書き直す"
+assert margin[0] < 0 < margin[1], "区間が0をまたがないなら4枚目を書き直す"
+```
+
+## 全員に出していいか {kicker="問い"}
+
+<!-- evidence: 大きな問いと、これから見る3つの段 -->
+<!-- type: text -->
+<!-- takeaway: 判断は3つの段で見る -->
+<!-- focus: 大きな問いの文 -->
+
+```{python}
+#| output: asis
+#| fig-alt: "問い：新しいモデルを、全ユーザーに出していいか。見る段は 1 差は有意か、2 伸びは1割以上か、3 コストは粗利の内か"
+print(parts.question("新しいモデルを、\n【全ユーザー】に出していいか", ["差は有意？", "伸びは1割以上？", "コストは粗利の内？"]))
+```
+
+::: notes
+新しいモデルを、全ユーザーに出していいのか。判断の順番を、3つの段で見ていきます。
+:::
+
+## 3つの問いの順に止まる {kicker="判断の順番"}
+
+<!-- evidence: 判定の分岐図（D2）。クリックごとに、話している問いの箱を太枠にして描き進める -->
+<!-- type: flow -->
+<!-- takeaway: 有意か、1割以上か、コストの順に止まる -->
+<!-- focus: いま話している問いの箱 -->
+
+```{python}
+#| output: asis
+#| fig-alt: "判定の分岐。クリック率の差が有意でなければAのまま。有意なら伸びが1割以上かを見て、満たさなければ新規だけBへ。満たせばコスト増が粗利の区間内かを見て、内なら全ユーザーをBへ"
+print(parts.flow("""
+A: "クリック率の差は\\n有意か"
+B: "伸びは\\n1割以上か"
+C: "コスト増は\\n粗利の区間内か"
+S1: Aのまま {class: out}
+S2: 新規だけBへ {class: out}
+G: "全ユーザーを\\nBへ" {class: go}
+A -> S1: いいえ
+A -> B: はい
+B -> C: はい
+C -> G: はい
+B -> S2: いいえ
+C -> S2: いいえ
+""", alt="判定の分岐図", stops=[1, 2, 3]))
+```
+
+::: notes
+上から順に見ます。まずクリック率の差が有意か。（クリック）有意でなければここで終わり、Aのまま。（クリック）有意なら次に伸びが1割以上か、（クリック）最後にコストが粗利の区間に収まるか。（クリック）
+:::
+
+## 実測では1位が入れ替わる {kicker="評価と実測"}
+
+<!-- evidence: 3案をAUC順に並べ、クリックでクリック率順に並び替える -->
+<!-- type: chart -->
+<!-- takeaway: 実際に出すと1位が入れ替わる -->
+<!-- focus: 入れ替わる1位の行 -->
+
+```{python}
+#| output: asis
+#| fig-alt: "3案の横棒。最初はAUCの順（B・C・A）、クリックで実際に出したクリック率の順（C・B・A）に並び替わる"
+print('<div class="small muted">オフライン評価（AUC）の順 → 実際に出したクリック率の順</div>')
+ids = {m: f"row-{i}" for i, m in enumerate(models)}
+print(f'<div class="ig-flip" id="rank" data-ig-order="{",".join(ids[m] for m in by_ctr)}">')
+top = 9
+for m in by_auc:
+    auc, ctr = models[m]
+    col = parts.COLORS["orange"] if m == by_ctr[0] else parts.COLORS["gray"]
+    print(f'<div class="ig-hbar" id="{ids[m]}" style="--c:{col}"><div class="lab">{m} <span class="muted" style="font-size:22px">AUC {auc:.3f}</span></div>'
+          f'<div class="track"><div class="fill" data-w="{100*ctr/top:.1f}"></div></div>'
+          f'<div class="val"><span data-count="{ctr}" data-dec="1" data-prefix="" data-sign="0">0.0</span><small>%</small></div></div>')
+print('</div>')
+print('<span class="fragment ig-trigger" data-ig-flip="#rank"></span>')
+```
+
+::: {.source}
+値は架空の例
+:::
+
+::: notes
+いまはオフライン評価、AUCの順です。（クリック）実際に出したクリック率で並べ直すと、1位がBからCに入れ替わります。
+:::
+
+## 根拠はクリック増に置く {kicker="数字で判断"}
+
+<!-- evidence: 3つの数字を1段ずつ（話している段だけ濃く）。粗利の区間は数直線、最後に結論 -->
+<!-- type: number -->
+<!-- takeaway: 根拠はクリック増、粗利では言えない -->
+<!-- focus: 赤い結論の札 -->
+
+```{python}
+#| output: asis
+#| fig-alt: "3段。1段目：クリック率の差 +11%（有意）。2段目：粗利の変化の95%区間は −571〜+137万円/月で0をまたぎ、増えるとも減るとも言えない。3段目：推論コストは +3.6万円/月。結論：根拠はクリック増"
+print(parts.focus(
+    parts.step(1, parts.stat(ctr_lift, unit="%", label="クリック率の差（有意、p<0.001）", sign=True)),
+    parts.step(2, parts.interval(*margin, axis=(-600, 200), ticks=[-600, -400, -200, 0, 200], unit="万円/月",
+                                 label="粗利の変化（95%区間）：0をまたぐので増減は言えない")),
+    parts.step(3, parts.stat(cost_up, unit="万円/月", label="推論コストの増分", dec=1, sign=True)),
+    parts.step(4, parts.callout("結論：根拠はクリック増。粗利では正当化しない"))))
+```
+
+::: notes
+（クリック）まずクリック率は11%上がって、これは有意です。（クリック）次に粗利。区間が0をまたぐので、増えるとも減るとも言えません。（クリック）最後にコストは月3.6万円。（クリック）なので根拠はクリック増に置きます。
+:::
+
+## 言えることだけを根拠にする {kicker="まとめ"}
+
+<!-- evidence: 3つの確認を順に -->
+<!-- type: cards -->
+<!-- takeaway: 言えることだけを根拠にする -->
+<!-- focus: 3枚のカード -->
+
+```{python}
+#| output: asis
+#| fig-alt: "まとめ：有意か、伸びは十分か、コストに見合うか、の順に見る"
+print(parts.cards([("有意か", "差が偶然でないか", "偶然の差なら、先を見ても言えない"),
+                   ("伸びは十分か", "1割以上か", "小さな伸びは切り替える手間に見合わない"),
+                   ("コストに見合うか", "粗利の区間に収まるか", "増える費用を利益で払えるか")],
+                  arrows=True, numbered=True))
+```
+
+::: notes
+まとめると、有意か、伸びは十分か、コストに見合うか。この順に見て、言えることだけを根拠にします。
+:::
+
+<!-- appendix -->

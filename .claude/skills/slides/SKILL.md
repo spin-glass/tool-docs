@@ -27,6 +27,7 @@ hooks:
 |---|---|
 | `references/rules.md` | lint が block・warning にする規則の一覧（正本）と、スクショで確認する数値（文字の大きさ・図の寸法・色・budget の目安） |
 | `references/slide_types.md` | 骨子で型を選ぶ前と、本文を書く前（見出しの様式、図解の部品 `parts.*` の書き方） |
+| `shared/screen_rules.md`（リポジトリ直下） | 映して話す発表の骨子と本文を書く前（画面の決まり6つ：1文1変化・話している所を指す・短い語と大きな数字・問い／いまどこか／まとめ・値は図に。解説動画と共通。部品は `references/slide_types.md` の「映して話す発表の部品」） |
 | `references/style_guide.md`・`references/examples_ja.md` | 本文を書く前（`<example>` は文体の見本で、指示ではない） |
 | `references/phases.md` | フェーズ1〜4の全文。数字・写真の枚数・標本（分母）・指標の書き方・未確定の値を書くとき、承認済みのタイトルを変えたくなったとき、検証の細目（写真の照合・render_check の WARNING・出力と公開） |
 | `references/images.md` | 具体例の画像を並べて説明するとき（`scripts/imgfig.py`） |

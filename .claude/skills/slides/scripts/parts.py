@@ -119,6 +119,66 @@ def callout(text: str) -> str:
     return f'<span class="ig-callout">{html.escape(text)}</span>\n'
 
 
+def interval(lo: float, hi: float, axis: tuple[float, float] | None = None, ticks: Sequence[float] = (),
+             unit: str = "", label: str = "", dec: int = 0, alt: str = "") -> str:
+    """数直線と区間（型 number・chart の区間の版）。「−571〜+137」を文字で書かず、0 に赤い線を引き、区間が 0 をまたぐかを
+    形で見せる（shared/screen_rules.md の6。動画の NumberLine と同じ見た目）。revealjs では区間が左から伸びる。
+    axis は数直線の両端（既定は区間と 0 を含む少し広い幅）、ticks は目盛り、unit は単位（右下）、label は上の小さな見出し。"""
+    if lo > hi:
+        raise ValueError(f"lo > hi: {lo} > {hi}")
+    a0, a1 = axis or (min(lo, 0) - 0.1 * (hi - lo or 1), max(hi, 0) + 0.1 * (hi - lo or 1))
+    W, H, L, R = 900, 190, 60, 60
+    x = lambda v: L + (v - a0) / (a1 - a0) * (W - L - R)   # noqa: E731
+    f = lambda v: ("+" if v > 0 else "−" if v < 0 else "") + f"{abs(v):,.{dec}f}"   # noqa: E731
+    y = 96
+    out = [f'<svg viewBox="0 0 {W} {H}" class="ig-interval-svg">',
+           f'<line x1="{x(a0):.1f}" x2="{x(a1):.1f}" y1="{y}" y2="{y}" stroke="{COLORS["ink"]}" stroke-width="3"/>']
+    for t in ticks:
+        out.append(f'<line x1="{x(t):.1f}" x2="{x(t):.1f}" y1="{y - 10}" y2="{y + 10}" stroke="{COLORS["ink"]}" stroke-width="3"/>'
+                   f'<text x="{x(t):.1f}" y="{y + 44}" font-size="24" fill="{COLORS["muted"]}" text-anchor="middle">{html.escape(f(t))}</text>')
+    if a0 < 0 < a1:
+        out.append(f'<line class="zero" x1="{x(0):.1f}" x2="{x(0):.1f}" y1="{y - 62}" y2="{y + 56}" stroke="{COLORS["red"]}" stroke-width="5"/>'
+                   f'<text x="{x(0):.1f}" y="{y + 88}" font-size="34" font-weight="900" fill="{COLORS["red"]}" text-anchor="middle">0</text>')
+    out.append(f'<rect class="iv" x="{x(lo):.1f}" y="{y - 20}" width="{x(hi) - x(lo):.1f}" height="40" rx="20" fill="{COLORS["gray"]}" opacity="0.9"/>')
+    for v in (lo, hi):
+        out.append(f'<text class="end" x="{x(v):.1f}" y="{y - 34}" font-size="34" font-weight="900" fill="{COLORS["ink"]}" '
+                   f'text-anchor="middle">{html.escape(f(v))}</text>')
+    if unit:
+        out.append(f'<text x="{W - 10}" y="{H - 8}" font-size="22" fill="{COLORS["muted"]}" text-anchor="end">{html.escape(unit)}</text>')
+    out.append("</svg>")
+    lab = f'<div class="small muted">{html.escape(label)}</div>' if label else ""
+    return _fig(f'{lab}<div class="ig-interval">{"".join(out)}</div>\n', alt or f"{f(lo)}〜{f(hi)}{unit} の区間")
+
+
+def question(text: str, chips: Sequence[str] = (), alt: str = "") -> str:
+    """冒頭の問い（shared/screen_rules.md の5）。大きな問いの文と、これから見る段の札（1・2・3）。札は枚を開くと順に出る。
+    text の改行は \\n。強調したい語は【】で囲む（青になる）。"""
+    lines = []
+    for line in text.split("\n"):
+        esc = html.escape(line)
+        lines.append(re.sub(r"【(.+?)】", r'<span class="hl">\1</span>', esc))
+    chip = "".join(f'<div class="ig-chip"><span class="n">{i + 1}</span>{html.escape(c)}</div>' for i, c in enumerate(chips))
+    body = f'<div class="ig-question"><div class="q">{"<br>".join(lines)}</div>' + (f'<div class="chips">{chip}</div>' if chips else "") + "</div>\n"
+    return _fig(body, alt or text.replace("\n", "").replace("【", "").replace("】", ""))
+
+
+def _tight(h: str) -> str:
+    """空行を消す。pandoc は raw HTML の中の空行で HTML を閉じ、続く見出しを前の枚の中に入れてしまう（実測 2026-12-14）。"""
+    return re.sub(r"\n[ \t]*\n+", "\n", h.strip())
+
+
+def step(k: int, inner: str) -> str:
+    """段階送りの1段（クリックで出す）。parts の HTML を包む。parts.focus(…) の中では、いまの段だけ濃く、前の段を薄くする
+    （最後の段で全体に戻す。shared/screen_rules.md の2）。"""
+    return f'<div class="fragment" data-ig-step="{k}">\n{_tight(inner)}\n</div>\n'
+
+
+def focus(*steps_html: str) -> str:
+    """話している段だけを濃くする段階送りの並び：print(parts.focus(parts.step(1, …), parts.step(2, …), …))。
+    クリックごとに次の段が出て、前の段は薄くなる。最後の段（結論など）が出たら全体を濃く戻す。全枚スクショ・PDF は全体。"""
+    return '<div class="ig-focus">\n' + "\n".join(_tight(h) for h in steps_html) + "\n</div>\n"
+
+
 def _lines(body: str | Sequence[str]) -> str:
     """本文。文字列なら1段落、列なら1行ずつ（箇条書きの代わり。記号は付けない）。"""
     items = [body] if isinstance(body, str) else list(body)
@@ -293,8 +353,14 @@ def _multiline_heights(body: str) -> str:
     return ("\n" + "\n".join(out)) if out else ""
 
 
-def flow(d2: str, alt: str = "", cache_dir: str | os.PathLike = "_flow", layout: str = "elk") -> str:
+def flow(d2: str, alt: str = "", cache_dir: str | os.PathLike = "_flow", layout: str = "elk",
+         stops: Sequence[int] = ()) -> str:
     """D2 で描いた図（フロー・分岐）を SVG で埋める。revealjs では theme/motion-gsap.html が線の順に描く（DrawSVG）。
+
+    stops を渡すと、クリックで止めながら描く（話している所を指す。shared/screen_rules.md の1・2）。stops は「クリックごとに
+    描き終える線の数（D2 に書いた順の累計）」。枚を開くと最初の箱だけ、クリックのたびに次の止まりまで描き、いま出た箱を太枠に、
+    前に出た箱を薄くする。最後のクリックで残りを描いて全体を見せる（太枠・薄くするのをやめる）。線は話す順に D2 に書く。
+        stops=[1, 2, 3] → 開く：最初の箱／1回目：線1まで／2回目：線2まで／3回目：線3まで／4回目：残り全部
 
         A: クリック率の差は有意か
         G: 全ユーザーをBへ {class: go}
@@ -329,4 +395,9 @@ def flow(d2: str, alt: str = "", cache_dir: str | os.PathLike = "_flow", layout:
     if vb:
         text = text.replace("<svg ", f'<svg style="--ig-max:{float(vb.group(1)) * 0.8:.0f}px" ', 1)
     lab = f' role="img" aria-label="{html.escape(alt)}"' if alt else ""
-    return f'<div class="ig-draw"{lab}>{text}</div>\n'
+    if not stops:
+        return f'<div class="ig-draw"{lab}>{text}</div>\n'
+    if list(stops) != sorted(set(stops)) or stops[0] < 1:
+        raise ValueError(f"stops は 1 以上の増える数の列: {list(stops)}")
+    triggers = "".join(f'<span class="fragment ig-trigger" data-ig-draw="{i + 1}"></span>' for i in range(len(stops) + 1))
+    return (f'<div class="ig-draw" data-ig-stops="{",".join(str(n) for n in stops)}"{lab}>{text}</div>\n{triggers}\n')

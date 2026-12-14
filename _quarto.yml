@@ -13,6 +13,7 @@ site-url: https://tool-slides.toshihiro-engineer.workers.dev
 
 # lint 用の HTML コメント（budget 等）が空スライドを作らないよう除く
 filters:
+  - filters/progress.lua      # YAML に `progress: true` なら、章の番号と右上の進み具合（いまどこか）。付録の印を読むので strip-comments より前
   - filters/strip-comments.lua
   - filters/kicker.lua        # 章ラベル付きの短い見出し `## 見出し {kicker="章"}`（既定の様式）
   - filters/motion.lua        # デッキの YAML に `motion: false` なら、図解の部品を動かさず段階送りもしない（既定は動きあり）

@@ -48,7 +48,8 @@ class Fixtures(unittest.TestCase):
     def test_images(self):
         self.assertEqual(sorted(rules("image_checks.qmd", "block")), ["hand-count", "image-missing"])
         warnings = [r for r in rules("image_checks.qmd", "warning")
-                    if r not in ("type-missing", "audience-detail", "purpose-missing", "takeaway-missing")]   # 型は test_slide_types で見る
+                    if r not in ("type-missing", "audience-detail", "purpose-missing", "takeaway-missing",
+                                 "question-missing", "recap-missing")]   # 型は test_slide_types、画面の決まりは test_screen_rules で見る
         self.assertEqual(sorted(warnings), ["fig-alt", "image-absolute", "image-alt", "pick-rule"])
 
     def test_hand_counts_in_image_decks(self):
