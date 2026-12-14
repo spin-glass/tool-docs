@@ -36,19 +36,28 @@ from __future__ import annotations
 
 import argparse
 import ast
-import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
-import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
-NG_WORDS_FILE = SKILL_DIR / "references" / "ng_words.md"
+# スライドと解説動画で共有する仕組み（<repo>/shared/。語の検査・前段の項目・検収の記録）
+_SHARED = Path(__file__).resolve().parents[4] / "shared"
+if not (_SHARED / "textcheck.py").is_file():
+    sys.exit(f"tool-slides の shared/ が見つからない: {_SHARED}（スキルはコピーせず、リポジトリへのリンクで入れる）")
+sys.path.insert(0, str(_SHARED))
+import acceptance as _accept  # noqa: E402
+import brief  # noqa: E402
+import textcheck  # noqa: E402
+from textcheck import (ASK_DECIDE_RE, BACKREF_RE, COINED_RE, COMMENT_RE, QUOTE_RE, WORDING_HINT,  # noqa: E402,F401
+                       strip_md, zen_len)
+
+NG_WORDS_FILE = textcheck.NG_WORDS_FILE
 
 # ---- 閾値（要較正） -------------------------------------------------------
 LIMITS = {
@@ -83,7 +92,7 @@ REQUIRED_META = ("audience", "action", "minutes", "budget", "status")
 # `[文]{.lead}`）／sentence＝完全文のアクションタイトル（旧来の既定。全角40字以内・述語で終える）。確認型（kind: confirm）は sentence
 TITLE_STYLES = ("short", "sentence")
 KICKER_RE = re.compile(r"\bkicker\s*=\s*\"([^\"]*)\"")
-STATUSES = ("ghost", "approved")
+STATUSES = brief.STATUSES
 # 作り込みを時間に合わせる（<!-- pace: quick --> か careful。書かなければ careful）。quick は「数分で開きたい」とき:
 # Stop hook と check_deck.sh が止めるのは下の block だけにし、描くのは直した枚だけ、検収の記録（slide-reader・PNG の一言）は求めない。
 # 省いた検査は報告に書く
@@ -125,28 +134,22 @@ INLINE_CODE_RE = re.compile(r"`\{(?:python|r)\}[^`]*`")
 COUNT_IDIOM_RE = re.compile(r"\d+枚目|[1１一]枚(?:ずつ|[1１一]枚|あたり|につき|と引き換え)")   # 順番・1枚ずつ などは枚数でない
 HAND_COUNT_RE = re.compile(r"(?<![\d.,])\d+\s*枚")
 APPENDIX_RE = re.compile(r"<!--\s*appendix\s*-->")
-COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
-QUOTE_RE = re.compile(r"「[^」]*」")
 # 確認型と主張の表（design-doc スキル）
 CLAIMS_RE = re.compile(r"<!--\s*claims\s*:\s*([^>]*?)\s*-->")        # この枚の主張ID（claims.csv の id）
 CHECK_COMMENT_RE = re.compile(r"<!--\s*check\s*:\s*(.*?)\s*-->")     # ゴースト段階の確認点
 TBD_RE = re.compile(r"\[([^\]]*)\]\{[^}]*\.tbd\b[^}]*\}")               # まだ決めていない値（灰の点線の枠）
 UNDECIDED_WORDS_RE = re.compile(r"未決|未定|確認中|決めていない|要確認")
 # ---- 利用者の指摘（受信箱 #16。決まりがあっても繰り返された指摘）から足した検査 ----
-# 読み手に決めさせる言い方。許すのは、デッキの頭に依頼者の言葉を残したときだけ（<!-- asks: decide（依頼者「…」） -->）
-ASK_DECIDE_RE = re.compile(r"決めてください|選んでください|判断してください|ご判断|決めていただ|選んでいただ|判断いただ|"
-                           r"どちらにするか|どれにするか|伺いたいこと")
+# 読み手に決めさせる言い方（ASK_DECIDE_RE、shared/textcheck.py）を許すのは、デッキの頭に依頼者の言葉を残したときだけ
 ASKS_OK_RE = re.compile(r"\bdecide\b")
-# 聞き手が見たか分からない資料・経緯への参照
-BACKREF_RE = re.compile(r"\d{1,2}[-/]\d{1,2}\s*の(?:見積|資料|案|一覧|データ|分)|先日の|前回の|先ほどの|この前の|以前お(?:見せ|送り|渡し)")
-# 作り手が付けた呼び名の形（「P群」「後半組」「表B」「案A」）。許すのは <!-- terms: 語＝聞き手がふだん使う語である根拠 --> に書いた語だけ
-COINED_RE = re.compile(r"(?<![A-Za-z])[A-Z]{1,2}(?:群|系|組)|(?:前半|後半)組|(?:表|案|群|パターン)\s?[A-Z](?![A-Za-z])")
+# 聞き手が見たか分からない資料への参照（BACKREF_RE）と、作り手が付けた呼び名（COINED_RE）は shared/textcheck.py。
+# 呼び名を許すのは <!-- terms: 語＝聞き手がふだん使う語である根拠 --> に書いた語だけ
 # 割合・増減の数字（何件中かを添える）
 RATIO_RE = re.compile(r"\d(?:\.\d+)?\s*(?:[%％]|割|ポイント|pt\b)|\d+(?:\.\d+)?\s*倍")
 DENOM_RE = re.compile(r"\d[\d,]*\s*(?:件|枚|人|社|回|個|行|本|台|店|名|通|問|票|例|日|週|か月|ヶ月|年)\s*(?:中|のうち|から)|"
                       r"全\s*\d|計\s*\d|[Nn]\s*[=＝]\s*\d|\d\s*/\s*\d")
 AUDIENCE_FIELDS = ("audience-knows", "audience-cares", "audience-does")
-USER_NG_FILE = Path(os.environ.get("TOOL_SLIDES_NG_WORDS") or Path.home() / ".config" / "tool-slides" / "ng_words.md")
+USER_NG_FILE = textcheck.USER_NG_FILE   # 利用者ごとの辞書（テストはここを差し替える）
 # 枚ごとの「持ち帰る一言」と「目が行く所1つ」（骨子の段で書く。PNG だけを見た読み手の一言と比べる）
 TAKEAWAY_RE = re.compile(r"<!--\s*takeaway\s*:\s*(.*?)\s*-->")
 FOCUS_RE = re.compile(r"<!--\s*focus\s*:\s*(.*?)\s*-->")
@@ -197,7 +200,7 @@ FIGURE_TYPES = ("cards", "flow", "chart", "number", "timeline", "direction", "ar
 INLINE_STYLE_RE = re.compile(r"\bstyle\s*=\s*[\"']")
 RAW_OPEN_RE = re.compile(r"^\s*<(style|script)\b", re.I)          # 見た目の調整の <style>・<script> は本文として数えない
 # 承認後の変更（budget・タイトル）を本人が承認し直した記録。本人の原文を「」で写す
-REAPPROVED_RE = re.compile(r"<!--\s*reapproved\s*:\s*(.*?)\s*-->", re.S)
+REAPPROVED_RE = brief.REAPPROVED_RE
 # 行動が「選ぶ」デッキ（最後の枚に、選択肢を比べる図か表を置く）。「決める」は確認型の「決めた点を聞く」にも出るので見ない
 ACTION_CHOICE_RE = re.compile(r"選ぶ|選択|選んで|選定|採否|どれを|どちらを|判断する|承認する")
 # 枚ごとの標本（分母）: 見出しの属性 {denominator="人手で分類し直した写真"}
@@ -218,31 +221,7 @@ BUILTIN_PREFIXES = ("r-", "fade-", "highlight-", "callout", "quarto-", "cell-", 
 DATE_RE = re.compile(r"\d{4}[-/年]\d{1,2}(?:[-/月]\d{1,2}日?)?|\d{4}年")
 
 
-# ---- 文字幅 ---------------------------------------------------------------
-def zen_len(s: str) -> float:
-    """全角=1、半角=0.5 で数える。"""
-    n = 0.0
-    for ch in s:
-        if ch.isspace():
-            continue
-        n += 1 if unicodedata.east_asian_width(ch) in ("F", "W", "A") else 0.5
-    return n
-
-
-def strip_md(s: str) -> str:
-    s = COMMENT_RE.sub("", s)
-    s = re.sub(r"!\[[^\]]*\]\([^)]*\)(\{[^}]*\})?", "", s)       # 画像
-    s = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)               # リンク
-    s = re.sub(r"\[([^\]]*)\]\{[^}]*\}", r"\1", s)               # span
-    s = re.sub(r"\{[.#][^}]*\}", "", s)                          # 属性
-    s = re.sub(r"<[^>]+>", "", s)                                 # HTML
-    s = re.sub(r"^\s*([-*+]|\d+[.)])\s+", "", s)                  # 箇条記号
-    s = re.sub(r"^\s*>\s?", "", s)                                # 引用
-    s = re.sub(r"[*_`~]|\|", "", s)                               # 強調・表
-    s = re.sub(r"^\s*:?-{3,}:?\s*$", "", s)                       # 表の区切り
-    return s.strip()
-
-
+# ---- 文字幅（zen_len・strip_md は shared/textcheck.py） ---------------------------
 def is_mostly_ascii(s: str) -> bool:
     chars = [c for c in s if not c.isspace()]
     return bool(chars) and sum(c.isascii() for c in chars) / len(chars) > 0.8
@@ -252,10 +231,7 @@ def is_hiragana(ch: str) -> bool:
     return "ぁ" <= ch <= "ゟ"
 
 
-# ---- NG 辞書 --------------------------------------------------------------
-WORDING_HINT = "普通の言い方にする（照合する・確認する・通知する・保存先など。ng_words.md の (e)）"
-
-
+# ---- NG 辞書（読み方は shared/textcheck.py） ----------------------------------
 def load_ng_words(path: Path | None = None) -> dict[str, list[re.Pattern]]:
     """ng_words.md の ```ng:<class> フェンス内を1行1正規表現として読む。
 
@@ -264,27 +240,8 @@ def load_ng_words(path: Path | None = None) -> dict[str, list[re.Pattern]]:
     そのファイルの ```ng:banned に1行足す（block になる）。記憶に書くだけでは検査が変わらない。
     """
     if path is None:
-        classes = load_ng_words(NG_WORDS_FILE)
-        for cls, pats in load_ng_words(USER_NG_FILE).items():
-            classes.setdefault(cls, []).extend(pats)
-        return classes
-    classes: dict[str, list[re.Pattern]] = {}
-    if not path.exists():
-        return classes
-    current = None
-    for line in path.read_text(encoding="utf-8").splitlines():
-        m = re.match(r"^```ng:(\w+)\s*$", line)
-        if m:
-            current = classes.setdefault(m.group(1), [])
-            continue
-        if current is not None and line.startswith("```"):
-            current = None
-            continue
-        if current is not None:
-            pat = line.strip()
-            if pat and not pat.startswith("#"):
-                current.append(re.compile(pat, re.I))
-    return classes
+        return textcheck.load_ng_words(None, user=USER_NG_FILE)
+    return textcheck.load_ng_words(path)
 
 
 # ---- パース ---------------------------------------------------------------
@@ -638,23 +595,16 @@ def check_title(s: Slide, title_limit: float = LIMITS["title_chars_block"], allo
 
 def approved_baseline(path: Path) -> Deck | None:
     """git の HEAD にある同じデッキの版を、承認済み（status: approved）なら返す（承認後の budget・タイトルの変更を見るため）。"""
-    try:
-        root = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=Path(path).resolve().parent,
-                              capture_output=True, text=True, check=True).stdout.strip()
-        rel = Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
-        r = subprocess.run(["git", "show", f"HEAD:{rel}"], cwd=root, capture_output=True, encoding="utf-8")
-    except Exception:
+    text = brief.head_text(path)
+    if text is None:
         return None
-    if r.returncode != 0:
-        return None
-    base = parse_deck(Path(path), r.stdout)
+    base = parse_deck(Path(path), text)
     return base if base.meta.get("status", (0, ""))[1] == "approved" else None
 
 
 def _reapprovals(deck: Deck) -> set[str]:
     """本人が承認し直した記録 <!-- reapproved: 本人「…」 YYYY-MM-DD -->（本人の原文と日付があるものだけ）。"""
-    found = REAPPROVED_RE.findall("\n".join(deck.all_lines))
-    return {" ".join(v.split()) for v in found if "「" in v and re.search(r"\d{4}-\d{2}-\d{2}", v)}
+    return brief.reapprovals("\n".join(deck.all_lines))
 
 
 def check_approved_changes(deck: Deck, baseline: Deck | None) -> list[Issue]:
@@ -1065,17 +1015,11 @@ def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | Non
                 for n in re.findall(r"(?<![\w.])\d+(?![\w.])", line)}   # 描画のコードで検算した数（手で書いてもよい）
 
     # 生成前ゲートの記録
-    for key in REQUIRED_META:
-        if key not in deck.meta:
-            issues.append(Issue("block", 1, None, "gate-missing",
-                                f"`<!-- {key}: ... -->` がない。聴衆・行動・持ち時間・budget・status を合意してから書く"))
-    for key, (ln, v) in deck.meta.items():
-        if not v or any(p.search(v) for p in ng.get("placeholder", [])):
-            issues.append(Issue("block", ln, None, "gate-missing",
-                                f"`{key}` が未確定: {v!r}。本人に確認してから書く"))
-    if "minutes" in deck.meta and not deck.meta["minutes"][1].isdigit():
-        issues.append(Issue("block", deck.meta["minutes"][0], None, "gate-minutes",
-                            f"minutes が整数でない: {deck.meta['minutes'][1]!r}"))
+    # 前段の項目（shared/brief.py。解説動画の台本と同じ決まり）
+    for sev, ln, rule, msg in brief.check(deck.meta, REQUIRED_META, ng,
+                                          "`<!-- {key}: ... -->` がない。聴衆・行動・持ち時間・budget・status を合意してから書く"):
+        if rule != "gate-status":
+            issues.append(Issue(sev, ln, None, rule, msg))
     budget = None
     if "budget" in deck.meta:
         ln, v = deck.meta["budget"]
@@ -1602,9 +1546,8 @@ def standalone_texts(deck: Deck) -> list[tuple[Slide, str]]:
 def slide_version(s: Slide) -> str:
     """枚の版（見出し・本文・図のコード・画像・コメントから作る8桁）。ノートは入れない（ノートを直しても読み直しは要らない）。
     検収の返事（slide-reader・PNG の一言）にこの版を写させ、枚を直したあとの古い返事を見分ける。"""
-    src = "\n".join([s.title, s.heading_attrs, *(t for _, t in s.body), *(c for _, c in s.cells),
-                     *(c for _, c in s.comments), *(src for _, _, src in s.images)])
-    return hashlib.sha256(src.encode("utf-8")).hexdigest()[:8]
+    return _accept.version(s.title, s.heading_attrs, *(t for _, t in s.body), *(c for _, c in s.cells),
+                           *(c for _, c in s.comments), *(src for _, _, src in s.images))
 
 
 def png_number(deck: Deck, s: Slide) -> int:
@@ -1612,97 +1555,32 @@ def png_number(deck: Deck, s: Slide) -> int:
     return s.index + (1 if deck.front.get("title") else 0)
 
 
-STANDALONE_RE = re.compile(r"^slide-\d+\.md$")
-VERSION_RE = re.compile(r"版\s*[:：]?\s*([0-9a-f]{8})")
+VERSION_RE = _accept.VERSION_RE
 
 
 def write_standalone(deck: Deck) -> list[Path]:
-    out_dir = deck.path.parent / "_check" / "standalone"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for old in out_dir.glob("slide-*.md"):     # 返事（slide-NN.reader.md・slide-NN.glance.md）は残す。古い返事は版で見分ける
-        if STANDALONE_RE.match(old.name):
-            old.unlink()
-    paths = []
-    for s, text in standalone_texts(deck):
-        p = out_dir / f"slide-{s.index:02d}.md"
-        p.write_text(text, encoding="utf-8")
-        paths.append(p)
-    return paths
+    """本編の各枚の見える文を _check/standalone/slide-NN.md に書く（前の文は消し、返事は残す。shared/acceptance.py）。"""
+    return _accept.write_texts(deck.path.parent / "_check" / "standalone", "slide",
+                               [(f"slide-{s.index:02d}", text) for s, text in standalone_texts(deck)])
 
 
-def _reply(path: Path) -> dict[str, str]:
-    """検収の返事のファイルを読む（無ければ空）。版・判定・この枚が言っていること・最初に目が行く所・一言との照合。"""
-    if not path.is_file():
-        return {}
-    text = path.read_text(encoding="utf-8", errors="replace")
-    out = {}
-    m = VERSION_RE.search(text)
-    if m:
-        out["版"] = m.group(1)
-    for key in ("判定", "この枚が言っていること", "最初に目が行く所", "一言との照合"):
-        m = re.search(rf"^\s*{key}\s*[:：]\s*(.+?)\s*$", text, re.M)
-        if m:
-            out[key] = m.group(1)
-    return out
+_reply = _accept.read_reply
 
 
 def acceptance(deck: Deck) -> tuple[list[str], list[str]]:
     """検収の記録（_check/standalone/ の slide-NN.reader.md と slide-NN.glance.md）を今の枚と比べる。(WARNING の行, 対照の行)。
-
-    slide-reader の返事: 無い枚・版が今の枚と違う枚（直したあと読み直していない）・判定が「通じる」でない枚。
-    PNG だけを見た読み手（slide-glance）の返事: 無い枚・版が違う枚・一言との照合が無いか「食い違い」の枚。
-    対照の行は、枚ごとの持ち帰る一言と、PNG だけを見た読み手の一言を並べる（報告に写す）。"""
-    out_dir = deck.path.parent / "_check" / "standalone"
-    slides = [s for s, _ in standalone_texts(deck)]
-    miss: dict[str, list[str]] = {k: [] for k in ("reader", "reader-old", "reader-ng", "glance", "glance-old", "glance-ng")}
-    pairs = []
-    for s in slides:
-        n, ver = f"{s.index}", slide_version(s)
-        r = _reply(out_dir / f"slide-{s.index:02d}.reader.md")
-        if not r:
-            miss["reader"].append(n)
-        elif r.get("版") != ver:
-            miss["reader-old"].append(n)
-        elif r.get("判定", "").strip() != "通じる":
-            miss["reader-ng"].append(f"{n}（{r.get('判定', '判定なし')}）")
-        g = _reply(out_dir / f"slide-{s.index:02d}.glance.md")
-        if not g:
-            miss["glance"].append(n)
-        elif g.get("版") != ver:
-            miss["glance-old"].append(n)
-        elif not g.get("一言との照合", "").startswith("一致"):
-            miss["glance-ng"].append(f"{n}（{g.get('一言との照合', '照合なし')}）")
-        if g:
-            pairs.append(f"  {n}枚目 一言「{s.takeaway or '（無い）'}」／PNG だけの読み手「{g.get('この枚が言っていること', '?')}」"
-                         f"（目が行く所: {g.get('最初に目が行く所', '?')}／focus: {s.focus or '（無い）'}）")
-    say = {
-        "reader": "slide-reader の返事が無い枚",
-        "reader-old": "slide-reader の返事が今の枚より古い（版が違う。直したあと読み直していない）枚",
-        "reader-ng": "slide-reader の判定が「通じる」でない枚（拾われた語を直して読み直す）",
-        "glance": "PNG だけを見た読み手（slide-glance）の返事が無い枚",
-        "glance-old": "PNG だけを見た読み手の返事が今の枚より古い枚",
-        "glance-ng": "持ち帰る一言との照合が無いか「食い違い」の枚（枚を直して見せ直す）",
-    }
-    warns = [f"WARNING 検収: {say[k]}: {'・'.join(v[:12])}{'…' if len(v) > 12 else ''}" for k, v in miss.items() if v]
-    done_r = len(slides) - len(miss["reader"]) - len(miss["reader-old"])
-    done_g = len(slides) - len(miss["glance"]) - len(miss["glance-old"])
-    head = (f"検収の記録（{out_dir}）: slide-reader {done_r}/{len(slides)}枚、PNG の一言 {done_g}/{len(slides)}枚。"
-            "返事は slide-NN.reader.md・slide-NN.glance.md にそのまま保存する")
-    return warns, [head, *pairs]
+    照合の決まりは解説動画の場面と同じ（shared/acceptance.py の compare）。"""
+    units = [_accept.Unit(label=f"{s.index}", title=f"{s.index}枚目", stem=f"slide-{s.index:02d}", version=slide_version(s),
+                          takeaway=s.takeaway, focus=s.focus) for s, _ in standalone_texts(deck)]
+    return _accept.compare(units, deck.path.parent / "_check" / "standalone")
 
 
 def changed_slides(deck: Deck) -> list[int] | None:
     """git の HEAD の版と比べて、変わった・増えた枚の PNG の番号。HEAD の版が読めなければ None。"""
-    try:
-        root = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=deck.path.resolve().parent,
-                              capture_output=True, text=True, check=True).stdout.strip()
-        rel = deck.path.resolve().relative_to(Path(root).resolve()).as_posix()
-        r = subprocess.run(["git", "show", f"HEAD:{rel}"], cwd=root, capture_output=True, encoding="utf-8")
-    except Exception:
+    text = brief.head_text(deck.path)
+    if text is None:
         return None
-    if r.returncode != 0:
-        return None
-    before = {slide_version(s) for s in parse_deck(deck.path, r.stdout).slides}
+    before = {slide_version(s) for s in parse_deck(deck.path, text).slides}
     return [png_number(deck, s) for s in deck.slides if slide_version(s) not in before]
 
 
@@ -1889,22 +1767,8 @@ def check_text(path: Path, ng: dict[str, list[re.Pattern]]) -> list[Issue]:
     """
     issues: list[Issue] = []
     for ln, raw in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-        t = QUOTE_RE.sub("", strip_md(COMMENT_RE.sub("", raw)))
-        for cls, sev, rule, what in (("banned", "block", "banned-word", "使わないと決めた語"),
-                                     ("placeholder", "block", "placeholder", "未確定の記述"),
-                                     ("tone", "warning", "tone", "上からの言い方"),
-                                     ("buzzword", "warning", "buzzword", "中身のない語"),
-                                     ("wording", "warning", "wording", "職場で使わない言い方")):
-            for p in ng.get(cls, []):
-                m = p.search(t)
-                if m:
-                    issues.append(Issue(sev, ln, None, rule, f"{what} `{m.group(0)}`"))
-        for rx, rule, what in ((ASK_DECIDE_RE, "asks-decision", "読み手に決めさせる言い方"),
-                               (BACKREF_RE, "audience-unseen", "聞き手が見たか分からない資料への参照"),
-                               (COINED_RE, "coined-term", "作り手が付けた呼び名に見える語")):
-            m = rx.search(t)
-            if m:
-                issues.append(Issue("warning", ln, None, rule, f"{what} `{m.group(0)}`"))
+        for sev, rule, msg in textcheck.check_line(textcheck.clean(raw), ng):   # 台本の文と同じ検査（shared/textcheck.py）
+            issues.append(Issue(sev, ln, None, rule, msg))
     issues.sort(key=lambda x: (x.severity != "block", x.line))
     return issues
 
