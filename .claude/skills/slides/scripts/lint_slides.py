@@ -7,6 +7,9 @@
   python lint_slides.py --standalone decks/foo/index.qmd  # 本編の各枚の見える文だけを1枚1ファイルに書き出す
                                                  # （_check/standalone/slide-NN.md。他の枚を知らない slide-reader に1枚ずつ読ませる）
   python lint_slides.py --text 説明.md             # qmd 以外の文（シートの見出し・説明の文・返事の下書き）に語の検査だけ
+  python lint_slides.py --accept decks/foo/index.qmd  # 検収の記録（slide-reader・slide-glance の返事）を今の枚と比べる
+  python lint_slides.py --changed decks/foo/index.qmd # git の HEAD から変わった枚の PNG の番号（check_deck.sh --quick）
+  python lint_slides.py --quick decks/foo/index.qmd   # <!-- pace: quick --> と同じ。止めるのは placeholder・無い画像・使わない語だけ
   python lint_slides.py                          # decks/**/index.qmd を全部
   python lint_slides.py --hook                   # Stop hook。git で変更のある deck のうち、このセッションが
                                                  # 書き換えたものだけを検査し（会話の記録で判定。読めなければ全部）、
@@ -33,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 import os
 import re
@@ -80,6 +84,11 @@ REQUIRED_META = ("audience", "action", "minutes", "budget", "status")
 TITLE_STYLES = ("short", "sentence")
 KICKER_RE = re.compile(r"\bkicker\s*=\s*\"([^\"]*)\"")
 STATUSES = ("ghost", "approved")
+# 作り込みを時間に合わせる（<!-- pace: quick --> か careful。書かなければ careful）。quick は「数分で開きたい」とき:
+# Stop hook と check_deck.sh が止めるのは下の block だけにし、描くのは直した枚だけ、検収の記録（slide-reader・PNG の一言）は求めない。
+# 省いた検査は報告に書く
+PACES = ("quick", "careful")
+QUICK_BLOCKS = ("placeholder", "image-missing", "banned-word")
 KINDS = ("", "confirm")        # confirm = 確認型（決めたことを伝えて齟齬を確認する。design-doc スキル）
 # 動きの有無（YAML の motion）。true＝枚を開くと図解の部品が動き、クリックで1段ずつ出す（既定）／false＝最終状態で出し、
 # 段階送りもしない（filters/motion.lua → theme/motion-gsap.html）
@@ -101,7 +110,7 @@ DIV_CLOSE_RE = re.compile(r"^\s*(:{3,})\s*$")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 HR_RE = re.compile(r"^\s*(-{3,}|\*{3,}|_{3,})\s*$")
 BULLET_RE = re.compile(r"^\s*([-*+]|\d+[.)])\s+\S")
-META_RE = re.compile(r"<!--\s*(audience-knows|audience-cares|audience-does|audience|purpose|action|minutes|budget|status|decided-by|kind|asks|terms)"
+META_RE = re.compile(r"<!--\s*(audience-knows|audience-cares|audience-does|audience|purpose|action|minutes|budget|status|decided-by|kind|asks|terms|pace)"
                      r"\s*:\s*(.*?)\s*-->")
 IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)[^)]*\)")
 PLOT_RE = re.compile(r"\b(plt|imgfig|figs|archfig|sns|px|go|alt|motion|parts)\.\w|\.plot\(|\.savefig\(")
@@ -1083,6 +1092,9 @@ def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | Non
     if kind not in KINDS:
         issues.append(Issue("block", deck.meta["kind"][0], None, "gate-kind", f"kind は confirm（確認型）だけ: {kind!r}"))
     confirm = kind == "confirm"
+    if "pace" in deck.meta and deck.meta["pace"][1] not in PACES:
+        issues.append(Issue("block", deck.meta["pace"][0], None, "gate-pace",
+                            f"pace は quick（急ぎ。止めるのは {'・'.join(QUICK_BLOCKS)} だけ）か careful（既定）: {deck.meta['pace'][1]!r}"))
     title_limit = LIMITS["confirm_title_chars_block"] if confirm else LIMITS["title_chars_block"]
     title_style = str(deck.front.get("title-style", "")).strip().strip("\"'")
     if not title_style:
@@ -1559,7 +1571,8 @@ def standalone_texts(deck: Deck) -> list[tuple[Slide, str]]:
         if s.appendix or not has_content(s):
             continue
         head = ((s.kicker + "｜") if s.kicker else "") + strip_md(s.title)
-        lines = [*(header or ["<!-- 聴衆: -->"]), "", f"## {head}" if s.title else "## (タイトルなし)", ""]
+        lines = [f"<!-- 枚: slide-{s.index:02d}・版: {slide_version(s)} -->", *(header or ["<!-- 聴衆: -->"]), "",
+                 f"## {head}" if s.title else "## (タイトルなし)", ""]
         for _, raw in s.body:
             t = re.sub(r"<!--.*?-->", "", raw).rstrip()
             if t.strip():
@@ -1571,17 +1584,115 @@ def standalone_texts(deck: Deck) -> list[tuple[Slide, str]]:
     return out
 
 
+def slide_version(s: Slide) -> str:
+    """枚の版（見出し・本文・図のコード・画像・コメントから作る8桁）。ノートは入れない（ノートを直しても読み直しは要らない）。
+    検収の返事（slide-reader・PNG の一言）にこの版を写させ、枚を直したあとの古い返事を見分ける。"""
+    src = "\n".join([s.title, s.heading_attrs, *(t for _, t in s.body), *(c for _, c in s.cells),
+                     *(c for _, c in s.comments), *(src for _, _, src in s.images)])
+    return hashlib.sha256(src.encode("utf-8")).hexdigest()[:8]
+
+
+def png_number(deck: Deck, s: Slide) -> int:
+    """render_check.sh の _check/slide-NN.png の NN（YAML に title があれば表紙が1枚目）。"""
+    return s.index + (1 if deck.front.get("title") else 0)
+
+
+STANDALONE_RE = re.compile(r"^slide-\d+\.md$")
+VERSION_RE = re.compile(r"版\s*[:：]?\s*([0-9a-f]{8})")
+
+
 def write_standalone(deck: Deck) -> list[Path]:
     out_dir = deck.path.parent / "_check" / "standalone"
     out_dir.mkdir(parents=True, exist_ok=True)
-    for old in out_dir.glob("slide-*.md"):
-        old.unlink()
+    for old in out_dir.glob("slide-*.md"):     # 返事（slide-NN.reader.md・slide-NN.glance.md）は残す。古い返事は版で見分ける
+        if STANDALONE_RE.match(old.name):
+            old.unlink()
     paths = []
     for s, text in standalone_texts(deck):
         p = out_dir / f"slide-{s.index:02d}.md"
         p.write_text(text, encoding="utf-8")
         paths.append(p)
     return paths
+
+
+def _reply(path: Path) -> dict[str, str]:
+    """検収の返事のファイルを読む（無ければ空）。版・判定・この枚が言っていること・最初に目が行く所・一言との照合。"""
+    if not path.is_file():
+        return {}
+    text = path.read_text(encoding="utf-8", errors="replace")
+    out = {}
+    m = VERSION_RE.search(text)
+    if m:
+        out["版"] = m.group(1)
+    for key in ("判定", "この枚が言っていること", "最初に目が行く所", "一言との照合"):
+        m = re.search(rf"^\s*{key}\s*[:：]\s*(.+?)\s*$", text, re.M)
+        if m:
+            out[key] = m.group(1)
+    return out
+
+
+def acceptance(deck: Deck) -> tuple[list[str], list[str]]:
+    """検収の記録（_check/standalone/ の slide-NN.reader.md と slide-NN.glance.md）を今の枚と比べる。(WARNING の行, 対照の行)。
+
+    slide-reader の返事: 無い枚・版が今の枚と違う枚（直したあと読み直していない）・判定が「通じる」でない枚。
+    PNG だけを見た読み手（slide-glance）の返事: 無い枚・版が違う枚・一言との照合が無いか「食い違い」の枚。
+    対照の行は、枚ごとの持ち帰る一言と、PNG だけを見た読み手の一言を並べる（報告に写す）。"""
+    out_dir = deck.path.parent / "_check" / "standalone"
+    slides = [s for s, _ in standalone_texts(deck)]
+    miss: dict[str, list[str]] = {k: [] for k in ("reader", "reader-old", "reader-ng", "glance", "glance-old", "glance-ng")}
+    pairs = []
+    for s in slides:
+        n, ver = f"{s.index}", slide_version(s)
+        r = _reply(out_dir / f"slide-{s.index:02d}.reader.md")
+        if not r:
+            miss["reader"].append(n)
+        elif r.get("版") != ver:
+            miss["reader-old"].append(n)
+        elif r.get("判定", "").strip() != "通じる":
+            miss["reader-ng"].append(f"{n}（{r.get('判定', '判定なし')}）")
+        g = _reply(out_dir / f"slide-{s.index:02d}.glance.md")
+        if not g:
+            miss["glance"].append(n)
+        elif g.get("版") != ver:
+            miss["glance-old"].append(n)
+        elif not g.get("一言との照合", "").startswith("一致"):
+            miss["glance-ng"].append(f"{n}（{g.get('一言との照合', '照合なし')}）")
+        if g:
+            pairs.append(f"  {n}枚目 一言「{s.takeaway or '（無い）'}」／PNG だけの読み手「{g.get('この枚が言っていること', '?')}」"
+                         f"（目が行く所: {g.get('最初に目が行く所', '?')}／focus: {s.focus or '（無い）'}）")
+    say = {
+        "reader": "slide-reader の返事が無い枚",
+        "reader-old": "slide-reader の返事が今の枚より古い（版が違う。直したあと読み直していない）枚",
+        "reader-ng": "slide-reader の判定が「通じる」でない枚（拾われた語を直して読み直す）",
+        "glance": "PNG だけを見た読み手（slide-glance）の返事が無い枚",
+        "glance-old": "PNG だけを見た読み手の返事が今の枚より古い枚",
+        "glance-ng": "持ち帰る一言との照合が無いか「食い違い」の枚（枚を直して見せ直す）",
+    }
+    warns = [f"WARNING 検収: {say[k]}: {'・'.join(v[:12])}{'…' if len(v) > 12 else ''}" for k, v in miss.items() if v]
+    done_r = len(slides) - len(miss["reader"]) - len(miss["reader-old"])
+    done_g = len(slides) - len(miss["glance"]) - len(miss["glance-old"])
+    head = (f"検収の記録（{out_dir}）: slide-reader {done_r}/{len(slides)}枚、PNG の一言 {done_g}/{len(slides)}枚。"
+            "返事は slide-NN.reader.md・slide-NN.glance.md にそのまま保存する")
+    return warns, [head, *pairs]
+
+
+def changed_slides(deck: Deck) -> list[int] | None:
+    """git の HEAD の版と比べて、変わった・増えた枚の PNG の番号。HEAD の版が読めなければ None。"""
+    try:
+        root = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=deck.path.resolve().parent,
+                              capture_output=True, text=True, check=True).stdout.strip()
+        rel = deck.path.resolve().relative_to(Path(root).resolve()).as_posix()
+        r = subprocess.run(["git", "show", f"HEAD:{rel}"], cwd=root, capture_output=True, encoding="utf-8")
+    except Exception:
+        return None
+    if r.returncode != 0:
+        return None
+    before = {slide_version(s) for s in parse_deck(deck.path, r.stdout).slides}
+    return [png_number(deck, s) for s in deck.slides if slide_version(s) not in before]
+
+
+def pace_of(deck: Deck) -> str:
+    return deck.meta.get("pace", (0, "careful"))[1]
 
 
 # ---- 対象ファイル ---------------------------------------------------------
@@ -1816,8 +1927,9 @@ def run_hook() -> int:
     for p in decks:
         deck = parse_deck(p)
         rel = p.relative_to(root) if p.is_relative_to(root) else p
+        quick = pace_of(deck) == "quick"
         for i in check_deck(deck, ng, approved_baseline(p)):
-            if i.severity == "block":
+            if i.severity == "block" and (not quick or i.rule in QUICK_BLOCKS):
                 blocks.append(i.fmt(rel))
 
     if not blocks:
@@ -1848,6 +1960,12 @@ def main() -> int:
                     help="qmd 以外の文（シートの見出し・説明の文・返事の下書き）に、語の検査だけを当てる")
     ap.add_argument("--standalone", action="store_true",
                     help="本編の各枚の見える文を _check/standalone/slide-NN.md に1枚1ファイルで書き出す（slide-reader に1枚ずつ読ませる）")
+    ap.add_argument("--accept", action="store_true",
+                    help="検収の記録（slide-reader の返事・PNG だけを見た読み手の返事）を今の枚と比べる（check_deck.sh が描画のあとに呼ぶ）")
+    ap.add_argument("--quick", action="store_true", help="<!-- pace: quick --> と同じに扱う（止めるのは placeholder・image-missing・banned-word だけ）")
+    ap.add_argument("--full", action="store_true", help="<!-- pace: quick --> のデッキでも、全部の block で止める")
+    ap.add_argument("--changed", action="store_true",
+                    help="git の HEAD と比べて変わった枚の PNG の番号をカンマ区切りで出す（check_deck.sh --quick が使う）")
     args = ap.parse_args()
 
     if args.hook:
@@ -1880,9 +1998,19 @@ def main() -> int:
             continue
         if args.standalone:
             paths = write_standalone(deck)
-            print(f"-- {f}: 本編 {len(paths)}枚を書き出した。1枚ずつ、他の枚を渡さずに slide-reader に読ませる")
-            for p in paths:
-                print(f"   {p}")
+            print(f"-- {f}: 本編 {len(paths)}枚を書き出した。1枚ずつ、他の枚を渡さずに slide-reader に読ませ、"
+                  "返事を slide-NN.reader.md に保存する。PNG は slide-glance に1枚ずつ見せ、返事を slide-NN.glance.md に保存する")
+            for (s, _), p in zip(standalone_texts(deck), paths):
+                png = deck.path.parent / "_check" / f"slide-{png_number(deck, s):02d}.png"
+                print(f"   {p}  ／ PNG {png}（版 {slide_version(s)}）")
+            continue
+        if args.accept:
+            warns, lines = acceptance(deck)
+            print("\n".join(warns + lines))
+            continue
+        if args.changed:
+            nums = changed_slides(deck)
+            print(",".join(map(str, nums)) if nums else "")
             continue
         issues = check_deck(deck, ng, approved_baseline(f))
         nb = sum(i.severity == "block" for i in issues)
@@ -1890,6 +2018,11 @@ def main() -> int:
         for i in issues:
             print(i.fmt(f))
         print(f"-- {f}: block {nb} / warning {nw}")
+        if (args.quick or pace_of(deck) == "quick") and not args.full:
+            held = [i for i in issues if i.severity == "block" and i.rule not in QUICK_BLOCKS]
+            nb -= len(held)
+            print(f"-- pace: quick（急ぎ）。止めるのは {'・'.join(QUICK_BLOCKS)} だけ。ほかの block {len(held)}件は直さずに出せるが、"
+                  "省いた検査と一緒に報告に書く")
         print(scope_line(deck))
         terms = source_terms(deck)
         if terms:
