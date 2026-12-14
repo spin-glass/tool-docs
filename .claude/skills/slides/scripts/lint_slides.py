@@ -103,7 +103,7 @@ KINDS = ("", "confirm")        # confirm = 確認型（決めたことを伝え�
 # 段階送りもしない（filters/motion.lua → theme/motion-gsap.html）
 MOTIONS = ("true", "false")
 # 段階送り（クリックで出す前提の書き方）。motion: false では最初から全部出る
-STEP_RE = re.compile(r"\bfragment\b|data-ig-step|data-ig-flip|(?<!non)incremental\b")
+STEP_RE = re.compile(r"\bfragment\b|data-ig-step|data-ig-flip|(?<!non)incremental\b|parts\.step\(|\bstops\s*=")
 
 # 体言止め・ラベル型タイトル
 LABEL_TITLE_RE = re.compile(
@@ -1467,7 +1467,69 @@ def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | Non
                             f"本編のヘッジ・言い訳語 {hedge_total}個 / {len(main)}枚。素材不足なら書き足さず本人に不足情報を尋ねる"))
 
     issues.extend(check_unused_names(deck))
+    issues.extend(check_screen_rules(deck))
     issues.sort(key=lambda x: (x.severity != "block", x.line))
+    return issues
+
+
+# ---- 画面の決まり（shared/screen_rules.md。解説動画と同じ決まりを、映して話す発表に） -----------------------
+# 区間を文字で書いた（0 をまたぐ区間）。数直線（parts.interval）にすると、0 をまたぐかが形で見える
+INTERVAL_TEXT_RE = re.compile(r"[−-]\s?\d[\d,.]*\s*[〜~～]\s*[+＋]?\s?\d")
+# 作り方のメモ（道具の名前・描画の仕組み）。聞き手には要らないので、出典の行ではなく ::: notes に書く
+MAKER_NOTE_RE = re.compile(r"GSAP|DrawSVG|\bFlip\b|fragments?\b|reveal\.js|revealjs|ECharts|\bD2\b|matplotlib|Remotion|Quarto|"
+                           r"スクショ|段階送り|描き終え")
+QUESTION_END_RE = re.compile(r"[？?]\s*$|か\s*$")
+NOTE_SENTENCE_RE = re.compile(r"[。！？!?]")
+
+
+def talk_deck(deck: Deck) -> bool:
+    """映して話す発表（解説動画と同じ画面の決まりを当てる）か。確認型・文書型・motion: false（配る・各自で読む）は外す。"""
+    density = str(deck.front.get("density", "")).strip().strip("\"'")
+    return deck.meta.get("kind", (0, ""))[1] != "confirm" and density != "document" and motion_of(deck) != "false"
+
+
+def check_screen_rules(deck: Deck) -> list[Issue]:
+    """画面の決まりの warning（映して話す発表だけ）。
+    question-missing・recap-missing（5：冒頭に問い、最後にまとめ）、no-steps（1：話す文が3つ以上あるのに画面が変わらない）、
+    interval-text（6：0 をまたぐ区間を文字で書いた）、maker-note（3：出典の行に作り方のメモ）。"""
+    if not talk_deck(deck):
+        return []
+    main = [s for s in deck.slides if not s.appendix and s.level == 2 and has_content(s)]
+    issues: list[Issue] = []
+    if len(main) >= 3:
+        first, last = main[0], main[-1]
+        lead = " ".join(strip_md(t) for _, t in first.body if ".lead" in t)
+        cells = " ".join(c for _, c in first.cells)
+        if first.kicker != "問い" and not QUESTION_END_RE.search(strip_md(first.title)) and "？" not in lead \
+                and "parts.question(" not in cells:
+            issues.append(Issue("warning", first.line, first, "question-missing",
+                                "本編の最初の枚が問いでない。聞き手が答えを待てるよう、冒頭に問いを置く（章ラベル「問い」か "
+                                "parts.question。shared/screen_rules.md の5）"))
+        if last.kicker not in ("まとめ", "結論") and "まとめ" not in last.title:
+            issues.append(Issue("warning", last.line, last, "recap-missing",
+                                "本編の最後の枚がまとめでない。持ち帰ることを並べる枚を置く（章ラベル「まとめ」。shared/screen_rules.md の5）"))
+    for s in main:
+        said = len(NOTE_SENTENCE_RE.findall(" ".join(t for _, t in s.notes)))
+        stepped = any(STEP_RE.search(x) for x in [s.heading_attrs, *s.divs, *(b for _, b in s.body), *(c for _, c in s.cells)])
+        if said >= 3 and not stepped:
+            issues.append(Issue("warning", s.line, s, "no-steps",
+                                f"ノートで{said}文話すのに、画面が一度も変わらない。話す文ごとにクリックで出す（parts.step・"
+                                "parts.flow(stops=…)・fragment）か、話す文を減らす（shared/screen_rules.md の1）"))
+        texts = [(ln, t) for ln, t in s.body] + [(s.line, c) for _, c in s.cells]
+        for ln, t in texts:
+            m = INTERVAL_TEXT_RE.search(t)
+            if m and "parts.interval(" not in t:
+                issues.append(Issue("warning", ln, s, "interval-text",
+                                    f"0 をまたぐ区間を文字で書いている（`{m.group(0)}`）。数直線（parts.interval）にすると、0 をまたぐかが"
+                                    "形で見える（shared/screen_rules.md の6）"))
+                break
+        for ln, t in s.body:
+            if ln in s.body_div and ".source" in s.body_div[ln][1]:
+                m = MAKER_NOTE_RE.search(t)
+                if m:
+                    issues.append(Issue("warning", ln, s, "maker-note",
+                                        f"出典の行に作り方のメモ（`{m.group(0)}`）。聞き手に要らないので ::: notes へ（shared/screen_rules.md の3）"))
+                    break
     return issues
 
 

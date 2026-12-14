@@ -25,3 +25,7 @@
 | 横棒 | `parts.bars`・`parts.echart_bars` | `HBar` |
 | 章・段の札 | `parts.badge` | `Badge` |
 | 札（判定・結論） | `.outcome`・`[…]{.lead}` | `Pill` |
+| 数直線と区間 | `parts.interval` | `NumberLine` |
+| 冒頭の問い | `parts.question` | 問いの場面（見本の `Hook`） |
+| 話している所を指す | `parts.focus`＋`parts.step`、`parts.flow(stops=…)`（いまの段を太枠・前の段を薄く） | `Box` の `focus`・`dim`、合図 `cue()` |
+| いまどこか | YAML の `progress: true`（章の番号と右上の進み具合） | `Badge`・`Progress` |

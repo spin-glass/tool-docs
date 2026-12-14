@@ -34,6 +34,8 @@
     // カード列・番号付きの要点は左（上）から順に出す。from なので、動かさない版（SLIDES_STATIC・?print-pdf）では最初から見える
     q(".ig-card, .ig-arrow").forEach(function (el, i) { tl.from(el, { opacity: 0, y: 10, duration: 0.35 }, 0.05 + i * 0.12); });
     q(".ig-steps .row").forEach(function (el, i) { tl.from(el, { opacity: 0, x: -12, duration: 0.35 }, 0.05 + i * 0.18); });
+    q(".ig-interval .iv").forEach(function (el) { tl.from(el, { scaleX: 0, transformOrigin: "left center", duration: 1.0, ease: EASE }, 0.2); });
+    q(".ig-chip").forEach(function (el, i) { tl.from(el, { opacity: 0, y: 24, duration: 0.4 }, 0.6 + i * 0.3); });
     return tl;
   }
   function charts(slide, animate) {
@@ -58,7 +60,7 @@
   function draw(slide, tl) {
     if (window.DrawSVGPlugin) gsap.registerPlugin(DrawSVGPlugin);
     var dec = function (c) { try { return decodeURIComponent(escape(atob(c))).replace(/&gt;/g, ">"); } catch (e) { return null; } };
-    slide.querySelectorAll(".ig-draw svg.d2-svg").forEach(function (svg) {
+    slide.querySelectorAll(".ig-draw:not([data-ig-stops]) svg.d2-svg").forEach(function (svg) {
       var shapes = {}, edges = [], t = 0, shown = {};
       svg.querySelectorAll("g[class]").forEach(function (g) {
         var id = dec(g.getAttribute("class").split(" ")[0]);
@@ -97,10 +99,87 @@
         el.querySelectorAll(".fill").forEach(function (f) { sub.to(f, { width: f.getAttribute("data-w") + "%", duration: 1.2, ease: EASE }, i * 0.15); });
         el.querySelectorAll("[data-count]").forEach(function (c) { sub.add(countTween(c), i * 0.15); });
         el.querySelectorAll(".ig-callout").forEach(function (c) { sub.to(c, { opacity: 1, duration: 0.4 }, i * 0.15 + 0.8); });
+        el.querySelectorAll(".ig-interval .iv").forEach(function (c) { sub.from(c, { scaleX: 0, transformOrigin: "left center", duration: 1.0, ease: EASE }, i * 0.15 + 0.2); });
       });
       slide.querySelectorAll('.fragment[data-ig-step="' + k + '"], .fragment[data-ig-for="' + k + '"]').forEach(function (fr) { fr._igStep = sub; });
       groups[k].forEach(function (el) { el._igSub = sub; });
     });
+  }
+  // 話している所を指す（shared/screen_rules.md の2）: .ig-focus の中の段階送りは、いま出た段だけ濃く、前の段を薄くする（.ig-past）。
+  // 最後の段が出たら全体に戻す。止めながら描く流れ図（.ig-draw[data-ig-stops]）も同じ（いま出た箱を太枠 .ig-now）
+  function focusSteps(slide) {
+    slide.querySelectorAll(".ig-focus").forEach(function (box) {
+      var els = Array.prototype.slice.call(box.querySelectorAll("[data-ig-step]"));
+      var ks = els.map(function (el) { return el.getAttribute("data-ig-step"); }).filter(function (k, i, a) { return a.indexOf(k) === i; }).sort();
+      box._igFocus = function () {
+        var shown = els.filter(function (el) { return el.classList.contains("visible"); }).map(function (el) { return el.getAttribute("data-ig-step"); }).sort();
+        var cur = shown.length ? shown[shown.length - 1] : null, last = ks[ks.length - 1];
+        els.forEach(function (el) {
+          var k = el.getAttribute("data-ig-step");
+          el.classList.toggle("ig-past", cur !== null && cur !== last && k < cur);
+        });
+      };
+    });
+  }
+  function drawSteps(slide, tl) {
+    if (window.DrawSVGPlugin) gsap.registerPlugin(DrawSVGPlugin);
+    var dec = function (c) { try { return decodeURIComponent(escape(atob(c))).replace(/&gt;/g, ">"); } catch (e) { return null; } };
+    slide.querySelectorAll(".ig-draw[data-ig-stops]").forEach(function (wrap) {
+      var svg = wrap.querySelector("svg.d2-svg"); if (!svg) return;
+      var shapes = {}, edges = [];
+      svg.querySelectorAll("g[class]").forEach(function (g) {
+        var id = dec(g.getAttribute("class").split(" ")[0]); if (!id) return;
+        var m = /^\((.+?) -> (.+?)\)\[\d+\]$/.exec(id);
+        if (m) edges.push({ g: g, src: m[1], dst: m[2] }); else shapes[id] = g;
+      });
+      var cuts = [0].concat(wrap.getAttribute("data-ig-stops").split(",").map(Number), [edges.length]);
+      var shownAt = {};   // 箱 → 出た段（0＝枚を開いたとき）
+      Object.keys(shapes).forEach(function (k) { gsap.set(shapes[k], { opacity: 0 }); });
+      edges.forEach(function (e) {
+        var lab = e.g.querySelector("text"); if (lab) gsap.set(lab, { opacity: 0 });
+        var path = e.g.querySelector("path.connection");
+        if (path) { path._igMk = path.getAttribute("marker-end"); if (path._igMk) path.removeAttribute("marker-end"); gsap.set(path, { drawSVG: "0%" }); }
+      });
+      var first = edges.length ? edges[0].src : Object.keys(shapes)[0];
+      if (shapes[first]) { tl.to(shapes[first], { opacity: 1, duration: 0.3 }, 0); shownAt[first] = 0; }
+      for (var j = 1; j < cuts.length; j++) {
+        var sub = gsap.timeline({ paused: true }), t = 0;
+        var show = function (k) { if (shapes[k] && shownAt[k] === undefined) { shownAt[k] = j; sub.to(shapes[k], { opacity: 1, duration: 0.3 }, t); t += 0.25; } };
+        edges.slice(cuts[j - 1], cuts[j]).forEach(function (e) {
+          show(e.src);
+          var path = e.g.querySelector("path.connection"), lab = e.g.querySelector("text");
+          if (path) {
+            (function (path) {
+              sub.fromTo(path, { drawSVG: "0%" }, { drawSVG: "100%", duration: 0.45, ease: "none",
+                onComplete: function () { if (path._igMk) path.setAttribute("marker-end", path._igMk); },
+                onReverseComplete: function () { path.removeAttribute("marker-end"); } }, t);
+            })(path);
+          }
+          if (lab) sub.to(lab, { opacity: 1, duration: 0.2 }, t + 0.25);
+          t += 0.45;
+          show(e.dst);
+        });
+        if (j === cuts.length - 1) Object.keys(shapes).forEach(show);   // 線の無い箱は最後に
+        var fr = slide.querySelector('.fragment[data-ig-draw="' + j + '"]');
+        if (fr) fr._igStep = sub;
+      }
+      // いま出た箱を太枠、前に出た箱を薄く。最後の段（全体）では外す。cur＝出ている段の数（0＝最初の箱だけ）
+      wrap._igFocus = function () {
+        var cur = 0, last = cuts.length - 1;
+        slide.querySelectorAll(".fragment[data-ig-draw]").forEach(function (fr) { if (fr.classList.contains("visible")) cur = Math.max(cur, Number(fr.getAttribute("data-ig-draw"))); });
+        Object.keys(shapes).forEach(function (k) {
+          var at = shownAt[k];
+          shapes[k].classList.toggle("ig-now", cur < last && at === cur);
+          shapes[k].classList.toggle("ig-past", cur < last && at !== undefined && at < cur);
+        });
+      };
+    });
+  }
+  function refocus(slide) {
+    slide.querySelectorAll(".ig-focus, .ig-draw[data-ig-stops]").forEach(function (b) { if (b._igFocus) b._igFocus(); });
+  }
+  function clearFocus(slide) {
+    slide.querySelectorAll(".ig-past, .ig-now").forEach(function (el) { el.classList.remove("ig-past"); el.classList.remove("ig-now"); });
   }
   // 並び替え（Flip）: .ig-flip の子を、data-ig-order（id を , 区切り）の順に並べ替える。fragment[data-ig-flip] が出たとき
   function flips(slide) {
@@ -126,14 +205,17 @@
     if (!slide._igTl) {
       var tl = timeline(slide);
       draw(slide, tl);
+      drawSteps(slide, tl);
       steps(slide, tl);
+      focusSteps(slide);
       flips(slide);
       slide._igTl = tl;
     }
     if (instant) {
       slide._igTl.progress(1);
       slide.querySelectorAll("[data-ig-step]").forEach(function (el) { if (el._igSub) el._igSub.progress(1); });
-      slide.querySelectorAll(".fragment").forEach(function (fr) { fr.classList.add("visible"); if (fr._igFlip) fr._igFlip.final(); });
+      slide.querySelectorAll(".fragment").forEach(function (fr) { fr.classList.add("visible"); if (fr._igFlip) fr._igFlip.final(); if (fr._igStep) fr._igStep.progress(1); });
+      clearFocus(slide);   // 全枚スクショ・PDF は最終状態（全体）
     } else {
       // 開き直したら矢じりも消してから描き直す（restart では onReverseComplete が呼ばれないため。2026-10-25 本人の指摘）
       slide.querySelectorAll(".ig-draw path.connection").forEach(function (p) { if (p._igMk) p.removeAttribute("marker-end"); });
@@ -143,6 +225,7 @@
         if (fr._igStep) fr._igStep.pause(shown ? fr._igStep.duration() : 0);
         if (fr._igFlip) (shown ? fr._igFlip.final : fr._igFlip.initial)();
       });
+      refocus(slide);
     }
     charts(slide, !instant);
   }
@@ -151,6 +234,7 @@
       if (fr._igStep) { if (shown) fr._igStep.play(0); else fr._igStep.reverse(); }
       if (fr._igFlip) { if (shown) fr._igFlip.show(); else fr._igFlip.hide(); }
     });
+    if (e.fragments.length) refocus(e.fragments[0].closest("section"));
   }
   function setup() {
     if (STATIC) {

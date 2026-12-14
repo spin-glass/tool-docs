@@ -8,9 +8,14 @@ local function kicker(el)
     return nil
   end
   local label = el.attributes["kicker"]
+  local n = el.attributes["kicker-n"]   -- 段の番号（progress: true のとき filters/progress.lua が付ける）
   el.attributes["kicker"] = nil
+  el.attributes["kicker-n"] = nil
   if FORMAT:match("html") or FORMAT:match("revealjs") then
-    local span = pandoc.Span(pandoc.Str(label), pandoc.Attr("", { "kicker" }))
+    local inner = pandoc.List({})
+    if n then inner:insert(pandoc.Span(pandoc.Str(n), pandoc.Attr("", { "kn" }))) end
+    inner:insert(pandoc.Str(label))
+    local span = pandoc.Span(inner, pandoc.Attr("", { "kicker" }))
     local content = pandoc.List({ span })
     content:extend(el.content)
     el.content = content

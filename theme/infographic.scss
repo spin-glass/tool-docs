@@ -109,3 +109,35 @@ $ig-red: $brand-red;
 // 作業の並びの理由（parts.steps・parts.cards の3つ目の要素）。本文より一段小さく灰で、本文と見分ける
 .reveal .ig-steps .why, .reveal .ig-card .why { font-size: 20px; line-height: 1.4; color: $brand-muted; margin-top: 4px; }
 .reveal .ig-steps .why::before, .reveal .ig-card .why::before { content: "理由　"; font-weight: 700; }
+
+// ---- 画面の決まり（shared/screen_rules.md。解説動画の部品と同じ見た目） ----
+// 話している所を指す：.ig-focus の段階送り（parts.step）と、止めながら描く流れ図（parts.flow(stops=…)）で、
+// いまの段を濃く・太枠に、前の段を薄くする。最後の段で全体に戻す（motion-gsap.html が ig-now・ig-past を付け外しする）
+// 薄くするのは filter（opacity は GSAP が出し入れに使うので、ぶつからないよう別の性質で）
+.reveal .ig-focus [data-ig-step] { transition: filter 0.3s; }
+.reveal .ig-focus [data-ig-step].ig-past { filter: opacity(0.4); }
+.reveal .ig-draw g.ig-past { filter: opacity(0.4); transition: filter 0.3s; }
+.reveal .ig-draw g.ig-now > .shape > rect,
+.reveal .ig-draw g.ig-now > .shape > path { stroke-width: 6px !important; }
+.reveal .ig-draw g.ig-now { filter: drop-shadow(0 0 6px rgba(11, 92, 173, 0.35)); }
+
+// 数直線と区間（parts.interval）。0 の赤い線、区間は左から伸びる
+.reveal .ig-interval { width: 100%; max-width: 760px; margin: 0 auto; }
+.reveal .ig-interval svg { width: 100%; height: auto; display: block; overflow: visible; }
+
+// 冒頭の問い（parts.question）
+.reveal .ig-question { text-align: center; margin-top: 40px; }
+.reveal .ig-question .q { font-size: 60px; font-weight: 900; line-height: 1.3; color: $brand-heading; }
+.reveal .ig-question .q .hl { color: $ig-blue; }
+.reveal .ig-question .chips { display: flex; justify-content: center; gap: 28px; margin-top: 56px; }
+.reveal .ig-chip { display: inline-flex; align-items: center; gap: 12px; border: 3px solid $ig-blue; border-radius: 14px;
+  padding: 12px 22px; font-size: 30px; font-weight: 700; background: #fff; }
+.reveal .ig-chip .n { background: $ig-blue; color: #fff; border-radius: 999px; width: 40px; height: 40px; display: inline-flex;
+  align-items: center; justify-content: center; font-size: 24px; font-weight: 900; }
+
+// いまどこか（YAML の progress: true。filters/progress.lua）：章ラベルの前に段の番号、右上に進み具合
+.reveal h2 .kicker .kn { display: inline-block; background: $ig-blue; color: #fff; border-radius: 6px; padding: 0 9px;
+  margin-right: 8px; font-weight: 900; }
+.reveal .ig-progress { position: absolute; top: 4px; right: 0; display: flex; gap: 8px; }
+.reveal .ig-progress i { display: block; width: 44px; height: 8px; border-radius: 4px; background: $ig-track; }
+.reveal .ig-progress i.on { background: $ig-blue; }

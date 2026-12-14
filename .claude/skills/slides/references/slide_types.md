@@ -226,6 +226,21 @@ figs.bars(df["形式"], df["件数"], highlight="PDF", unit="件")
 - 分岐・手順の図（型 `flow`）は `parts.flow("""…""")` に D2 で書く（`A: 文言`、`A -> B: はい`、結果は `{class: out}`、推す結果は `{class: go}`、注意は `{class: warn}`、縦に並べるなら先頭に `direction: down`）。色は `_brand.yml` から、枚を開くと線の順に描く。初回は `tools/d2` の npm ci と Noto Sans JP の取得が走る（node が要る）。Mermaid のセルもそのまま使える。
 - 話しながら1段ずつ見せる（`motion: false` のデッキでは一度に出る）: 段ごとに `<div class="fragment" data-ig-step="1">…</div>`（クリックで次の段、← で戻ると逆再生）。並び替えは `.ig-flip`（`data-ig-order` に並び替え後の id）と見えない合図 `<span class="fragment ig-trigger" data-ig-flip="#id"></span>`。台本は `::: notes`（S キーの発表者ビューに出る）。見本は `decks/2026-10-25-gsap-demo`・`decks/2026-10-25-abtest-oss`。
 
+## 映して話す発表の部品（画面の決まり。`shared/screen_rules.md`）
+
+解説動画（`videos/`）と同じ決まりを、映して話すスライドに当てる部品。見本は `decks/2026-12-14-model-switch`（同じ内容の動画 `videos/2026-12-14-model-switch` と見比べられる）。
+
+| 決まり | 部品 | 書き方 |
+|---|---|---|
+| 1文1変化・話している所を指す | `parts.focus` と `parts.step` | `print(parts.focus(parts.step(1, parts.stat(…)), parts.step(2, parts.interval(…)), parts.step(3, parts.callout("結論…"))))`。クリックごとに次の段が出て、前の段は薄くなる。最後の段で全体に戻す（結論は最後の段に） |
+| 同上（流れ図） | `parts.flow(…, stops=[1, 2, 3])` | 線は話す順に D2 に書く。stops は「クリックごとに描き終える線の数（累計）」。開くと最初の箱だけ、クリックで次の止まりまで描き、いま出た箱を太枠に、前の箱を薄くする。最後のクリックで残りを描いて全体に戻す |
+| 冒頭に問い | `parts.question("問いの文\n【強調】の語", ["段1", "段2", "段3"])` | 章ラベルは「問い」。札（これから見る段）は枚を開くと順に出る |
+| いまどこか | YAML の `progress: true` | 章ラベルの前に段の番号、右上に進み具合（章の数の棒）。「問い」「まとめ」「結論」の章は数えない。右上の章バッジ（`parts.badge`）とは同じ枚に置かない |
+| 値は図に（区間） | `parts.interval(lo, hi, axis=(…), ticks=[…], unit=…, label=…)` | 0 に赤い線を引いた数直線。0 をまたぐかが形で見える。revealjs では区間が左から伸びる |
+| 最後にまとめ | 章ラベル「まとめ」＋ `parts.cards(…, arrows=True)` か `parts.steps(…)` | 持ち帰ることを2〜4つ |
+
+`parts.step` の中身は空行を消して包む（pandoc は raw HTML の中の空行で HTML を閉じ、次の枚を前の枚の中に入れてしまう）。全枚スクショ・PDF・`motion: false` では全部が出た最終状態（薄くしない）。
+
 ## 確認型だけの部品（design-doc スキル）
 
 | 書き方 | 見た目 | 用途 |
