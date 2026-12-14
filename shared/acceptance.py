@@ -25,6 +25,7 @@ class Unit:
     version: str          # version() で作った8桁
     takeaway: str | None  # 持ち帰る一言
     focus: str | None     # 目が行く所
+    glance_version: str | None = None   # 絵の版（動画の場面は PNG の中身も入れる。無ければ version）
 
 
 def version(*parts: str) -> str:
@@ -83,7 +84,7 @@ def compare(units: list[Unit], reply_dir: Path, unit: str = "枚", stem_pattern:
         g = read_reply(reply_dir / f"{u.stem}.glance.md")
         if not g:
             miss["glance"].append(u.label)
-        elif g.get("版") != u.version:
+        elif g.get("版") != (u.glance_version or u.version):
             miss["glance-old"].append(u.label)
         elif not g.get("一言との照合", "").startswith("一致"):
             miss["glance-ng"].append(f"{u.label}（{g.get('一言との照合', '照合なし')}）")

@@ -41,3 +41,4 @@ videos/node_modules
 videos/public
 videos/*/cache
 videos/*/out
+videos/*/_check

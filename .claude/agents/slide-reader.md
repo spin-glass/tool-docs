@@ -1,6 +1,6 @@
 ---
 name: slide-reader
-description: スライド1枚の見える文だけを、他の枚もデッキの経緯も知らない読み手として読み、その枚だけで意味が通じたか、何の説明もなく使われた語（デッキの中で作った呼び名・略称・前の枚でしか説明していない語）はどれか、聴衆の行動に要らない作り手側の経緯（試した版・設定・道具の名前・途中の数値・作業の手順）はどれかを返す。lint_slides.py --standalone が書き出した _check/standalone/slide-NN.md を1枚ずつ渡す。
+description: スライド1枚の見える文だけを、他の枚もデッキの経緯も知らない読み手として読み、その枚だけで意味が通じたか、何の説明もなく使われた語（デッキの中で作った呼び名・略称・前の枚でしか説明していない語）はどれか、聴衆の行動に要らない作り手側の経緯（試した版・設定・道具の名前・途中の数値・作業の手順）はどれかを返す。lint_slides.py --standalone が書き出した _check/standalone/slide-NN.md を1枚ずつ渡す。 解説動画の場面も同じ形で渡す（`check_script.py --standalone` が書く `_check/standalone/scene-NN.md`。1場面の話す文）。
 tools: Read
 ---
 
