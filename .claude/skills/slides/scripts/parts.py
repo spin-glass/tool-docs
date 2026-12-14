@@ -125,27 +125,36 @@ def _lines(body: str | Sequence[str]) -> str:
     return "".join(f'<div class="b">{html.escape(t)}</div>' for t in items if t)
 
 
-def cards(items: Sequence[tuple[str, str | Sequence[str]]], arrows: bool = False, highlight: str | Sequence[str] = (),
+def _why(item: Sequence) -> str:
+    """3つ目の要素（理由）。作業の並びでは、なぜその作業が要るか・なぜその順かを書く（lint の step-reason）。"""
+    return f'<div class="why">{html.escape(item[2])}</div>' if len(item) > 2 and item[2] else ""
+
+
+def cards(items: Sequence[tuple], arrows: bool = False, highlight: str | Sequence[str] = (),
           numbered: bool = False, alt: str = "") -> str:
     """カード列（型 cards）。items=[(見出し, 本文), ...] を横に並べる（2〜4枚）。本文は文字列か行の列。
     arrows=True でカードの間に矢印（段階・流れ）。highlight の見出しのカードだけ青い枠（推す案・いまの段階）。
-    numbered=True で左上に 1, 2, 3。revealjs では枚を開くと左から順に出る（theme/motion-gsap.html）。"""
+    numbered=True で左上に 1, 2, 3。revealjs では枚を開くと左から順に出る（theme/motion-gsap.html）。
+    段階の並び（arrows=True）では、3つ目に理由を書ける: (見出し, 本文, なぜこの段が要るか・なぜこの順か)。カードの下に灰で出る。"""
     hl = {highlight} if isinstance(highlight, str) else set(highlight)
     out = []
-    for i, (title, body) in enumerate(items):
+    for i, item in enumerate(items):
+        title, body = item[0], item[1]
         if arrows and i:
             out.append('<div class="ig-arrow" aria-hidden="true">→</div>')
         n = f'<div class="n">{i + 1}</div>' if numbered else ""
         cls = "ig-card hl" if title in hl else "ig-card"
-        out.append(f'<div class="{cls}">{n}<div class="t">{html.escape(title)}</div>{_lines(body)}</div>')
+        out.append(f'<div class="{cls}">{n}<div class="t">{html.escape(title)}</div>{_lines(body)}{_why(item)}</div>')
     return _fig(f'<div class="ig-cards">{"".join(out)}</div>\n', alt)
 
 
-def steps(items: Sequence[tuple[str, str | Sequence[str]]], alt: str = "") -> str:
+def steps(items: Sequence[tuple], alt: str = "") -> str:
     """番号付きの要点（型 cards の縦版。結論の3点・手順）。items=[(見出し, 本文), ...]（2〜4行）。
-    1行＝大きな番号＋見出し＋本文。revealjs では枚を開くと上から順に出る。"""
-    rows = "".join(f'<div class="row"><div class="n">{i + 1}</div><div><div class="t">{html.escape(t)}</div>{_lines(b)}</div></div>'
-                   for i, (t, b) in enumerate(items))
+    1行＝大きな番号＋見出し＋本文。revealjs では枚を開くと上から順に出る。
+    作業の手順では、3つ目に理由を書く: (見出し, 本文, なぜその作業が要るか・なぜその順か)。本文の下に灰で出る
+    （作業の並びの枚で理由が無いと、lint が step-reason を出す）。"""
+    rows = "".join(f'<div class="row"><div class="n">{i + 1}</div><div><div class="t">{html.escape(it[0])}</div>'
+                   f'{_lines(it[1])}{_why(it)}</div></div>' for i, it in enumerate(items))
     return _fig(f'<div class="ig-steps">{rows}</div>\n', alt)
 
 

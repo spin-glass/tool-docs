@@ -21,6 +21,10 @@
 標本: 見出しの {denominator="…"} を1枚でも書いたデッキでは、数字のある本編の枚に宣言が無ければ warning。
 動き: YAML の motion は true（既定）/ false だけ。false のデッキに段階送り（fragment・data-ig-step・並び替え）があれば warning。
 本文の字数・行数に <style>・<script> の中は数えない。
+図の中の文字（parts.flow・{mermaid}・archfig.draw・schedule.draw・parts.cards／steps・ax.text）も数え、本文と足して上限を
+      超えれば figure-chars、1つの図のラベルが多ければ figure-text。1枚の要素（箇条・表のデータの行・段落・カード・図の箱・画像）が
+      6個以上なら elements（いずれも warning）。
+骨子の各枚の <!-- takeaway: 持ち帰る一言 --> と <!-- focus: 目が行く所 --> が無ければ warning（takeaway-missing）。
 
 終了コード（通常モード）: 0=block違反なし / 2=block違反あり
 閾値は下の LIMITS。最初の2〜3デッキで較正する（references/evidence.md）。
@@ -58,12 +62,16 @@ LIMITS = {
     "hook_max_blocks": 3,      # 同一セッションで連続 block する上限（無限ループ防止）
     "confirm_title_chars_block": 56,   # 確認型（kind: confirm）のタイトルは2行まで（40px で1行約28字）
     "check_chars_block": 40,   # 確認点（::: {.check}）は1行
+    "elements_warn": 5,        # 1枚の要素（箇条・表のデータの行・カード・図の箱・数字・段落）> 5 で warning（聞き手が同時に持てるのは4前後）
+    "figure_chars_warn": 60,   # 1つの図（流れ図・構成図・線表・matplotlib の文字）の文字 > 全角60字で warning
+    "figure_labels_warn": 8,   # 1つの図のラベル > 8個で warning
+    "takeaway_chars_warn": 25,  # 持ち帰る一言（<!-- takeaway: -->）> 全角25字で warning
 }
 
 # 文書型（front matter に density: document）。配布して読ませる文書型のデッキだけ、本文の量の上限を緩め、タイトルの
 # 体言止めを許す。宣言の無いデッキの判定は変えない（references/rules.md の「文書型の密度」）
 DENSITY_LIMITS = {
-    "document": {"bullets_block": 8, "bullets_warn": 6, "lines_block": 25, "body_chars_block": 500},
+    "document": {"bullets_block": 8, "bullets_warn": 6, "lines_block": 25, "body_chars_block": 500, "elements_warn": 8},
 }
 
 REQUIRED_META = ("audience", "action", "minutes", "budget", "status")
@@ -93,7 +101,7 @@ DIV_CLOSE_RE = re.compile(r"^\s*(:{3,})\s*$")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 HR_RE = re.compile(r"^\s*(-{3,}|\*{3,}|_{3,})\s*$")
 BULLET_RE = re.compile(r"^\s*([-*+]|\d+[.)])\s+\S")
-META_RE = re.compile(r"<!--\s*(audience-knows|audience-cares|audience-does|audience|action|minutes|budget|status|decided-by|kind|asks|terms)"
+META_RE = re.compile(r"<!--\s*(audience-knows|audience-cares|audience-does|audience|purpose|action|minutes|budget|status|decided-by|kind|asks|terms)"
                      r"\s*:\s*(.*?)\s*-->")
 IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)[^)]*\)")
 PLOT_RE = re.compile(r"\b(plt|imgfig|figs|archfig|sns|px|go|alt|motion|parts)\.\w|\.plot\(|\.savefig\(")
@@ -130,6 +138,22 @@ DENOM_RE = re.compile(r"\d[\d,]*\s*(?:件|枚|人|社|回|個|行|本|台|店|�
                       r"全\s*\d|計\s*\d|[Nn]\s*[=＝]\s*\d|\d\s*/\s*\d")
 AUDIENCE_FIELDS = ("audience-knows", "audience-cares", "audience-does")
 USER_NG_FILE = Path(os.environ.get("TOOL_SLIDES_NG_WORDS") or Path.home() / ".config" / "tool-slides" / "ng_words.md")
+# 枚ごとの「持ち帰る一言」と「目が行く所1つ」（骨子の段で書く。PNG だけを見た読み手の一言と比べる）
+TAKEAWAY_RE = re.compile(r"<!--\s*takeaway\s*:\s*(.*?)\s*-->")
+FOCUS_RE = re.compile(r"<!--\s*focus\s*:\s*(.*?)\s*-->")
+# 本文の人名（決まっていない担当を人名で書く）。「お客さん」「皆さん」のような呼び方は人名でない
+PERSON_RE = re.compile(r"(?<![一-龥々])([一-龥々]{1,4})(?:さん|氏)(?![一-龥々])")
+PERSON_STOP = {"客", "皆", "各位", "患者", "利用者", "担当者", "先方", "相手", "社員", "職員", "店員", "皆様"}
+# 口頭でする頼みごと
+REQUEST_RE = re.compile(r"頼みます|依頼します|お願いします|お願いいたします|お願いできますか|お願いしたい")
+# 問いの文（記録やコードを調べれば分かることを、質問の枚にしない）
+QUESTION_RE = re.compile(r"？|でしょうか|ですか(?=[。」]|$)")
+# 相手次第の日付（終える日を言い切る）。日付・時期のあとに「までに」「中に」
+DEADLINE_RE = re.compile(r"(?:\d{1,2}/\d{1,2}|\d{1,2}月(?:\d{1,2}日|末|中旬|上旬|下旬)?|今週|来週|今月|来月|月末|週内|年内|年度内)"
+                         r"\s*(?:まで|中)に")
+DEPENDS_RE = re.compile(r"次第|レビュー|承認|回答|返事|確認(?:後|が取れ)")
+# 作業の並びの枚（理由の欄を求める）。schedule.draw の行はいつも作業
+WORK_SLIDE_RE = re.compile(r"作業|手順|進め方|段取り|工程|計画|順に|順番|移行|段階")
 
 # スライドの型（Claude Design「スライド型見本」。references/slide_types.md）。型ごとに、本文に必要な書き方
 TYPE_RE = re.compile(r"<!--\s*type\s*:\s*(.*?)\s*-->")
@@ -282,6 +306,9 @@ class Slide:
     kicker: str | None = None                                          # 見出しの {kicker="設計"}（章ラベル。短い見出しの様式）
     fig_size_opts: list[tuple[int, str]] = field(default_factory=list)  # {python} のセルの #| fig-width / fig-height
     fig_alts: list[str] = field(default_factory=list)                  # 図を描くセルの #| fig-alt（単体で読む文に図の説明として入れる）
+    body_div: dict[int, tuple[int, str]] = field(default_factory=dict)  # 本文の行番号 → いちばん内側の div（開いた行, 属性）
+    takeaway: str | None = None                                        # <!-- takeaway: 持ち帰る一言 -->
+    focus: str | None = None                                           # <!-- focus: 目が行く所1つ -->
 
 
 @dataclass
@@ -325,6 +352,7 @@ def parse_deck(path: Path, text: str | None = None) -> Deck:
     in_code = None            # (fence, executable, echo)
     code_buf: list[tuple[int, str]] = []
     div_stack: list[tuple[int, str]] = []    # (colon数, 属性)
+    div_lines: list[int] = []                # div_stack と同じ順の、div を開いた行
     col_index = 0                            # 開いた .column の通し番号
     col_depth: int | None = None             # いま .column の中なら、その div_stack の深さ
     in_comment = False
@@ -425,6 +453,7 @@ def parse_deck(path: Path, text: str | None = None) -> Deck:
         if m:
             attrs = m.group(2)
             div_stack.append((len(m.group(1)), attrs))
+            div_lines.append(ln)
             if ".column" in attrs and ".columns" not in attrs:   # 列ごとに箇条書きを数えるため、列に番号を振る
                 col_index += 1
                 col_depth = len(div_stack)
@@ -438,6 +467,7 @@ def parse_deck(path: Path, text: str | None = None) -> Deck:
         m = DIV_CLOSE_RE.match(raw)
         if m and div_stack:
             div_stack.pop()
+            div_lines.pop()
             if col_depth is not None and len(div_stack) < col_depth:
                 col_depth = None
             continue
@@ -469,6 +499,8 @@ def parse_deck(path: Path, text: str | None = None) -> Deck:
             cur.body.append((ln, raw))
             if col_depth is not None:
                 cur.body_col[ln] = col_index
+            if div_stack:
+                cur.body_div[ln] = (div_lines[-1], div_stack[-1][1])
             if in_check():
                 cur.checks.append((ln, raw))
             cur.images.extend((ln, mm.group(1).strip(), mm.group(2)) for mm in IMAGE_RE.finditer(raw))
@@ -481,6 +513,12 @@ def parse_deck(path: Path, text: str | None = None) -> Deck:
                 s.claims.extend(x for x in re.split(r"[,、\s]+", mm.group(1)) if x)
             for mm in TYPE_RE.finditer(c):
                 s.types.extend(x for x in re.split(r"[,、\s]+", mm.group(1)) if x)
+            m = TAKEAWAY_RE.search(c)
+            if m and s.takeaway is None:
+                s.takeaway = m.group(1)
+            m = FOCUS_RE.search(c)
+            if m and s.focus is None:
+                s.focus = m.group(1)
     return Deck(path, meta, slides, appendix_line, lines, preamble_line, fm)
 
 
@@ -727,6 +765,290 @@ def source_terms(deck: Deck, limit: int = 12) -> list[str]:
     return out[:limit]
 
 
+# ---- 図の中の文字と、1枚の要素の数（受信箱 #16 の2） ----------------------------
+# 本文の字数の上限で止めると、文が図のラベル（流れ図の箱・カード・構成図の説明）へ移る。図の中の文字も数え、
+# 1枚の要素（箇条・表のデータの行・カード・図の箱・数字）を足して「聞き手が同時に持てるのは4前後」を測る。
+@dataclass
+class Figure:
+    kind: str                    # flow / mermaid / archfig / schedule / timeline / parts / chart
+    labels: list[str]            # 図の中の文字（ラベル1つ＝1要素）
+    boxes: int                   # 要素の数（箱・カード・行・棒。分からなければ1）
+    diagram: bool = True         # 箱と矢印の図か（カード・棒は本文の代わりなので、図の文字の上限は当てない）
+    work: list[tuple[str, bool]] = field(default_factory=list)   # 作業の項目（名前, 理由があるか）
+
+
+D2_SKIP_RE = re.compile(r"^(?:direction|classes|vars|layout-engine|\*|\(|\})")
+D2_ATTR_RE = re.compile(r"^[\w.]+\.(?:height|width|class|style|shape|near|icon|label|tooltip|link)\b")
+D2_ARROW_RE = re.compile(r"<->|->|<-|--")
+
+
+def _clean_label(s: str) -> str:
+    s = s.strip().strip('"').strip("'")
+    s = re.sub(r"\\\\n|\\n|<br\s*/?>|／", "", s)
+    return s.strip()
+
+
+def d2_figure(src: str) -> Figure:
+    """parts.flow の D2: 箱の名前（`A: 文言`）と線の文字（`A -> B: はい`）。"""
+    labels: list[str] = []
+    nodes: dict[str, bool] = {}          # 名前 → 文言があるか
+    for raw in src.splitlines():
+        s = raw.strip()
+        if not s or s.startswith("#") or D2_SKIP_RE.match(s) or D2_ATTR_RE.match(s):
+            continue
+        s = re.sub(r"\s*\{[^{}]*\}\s*$", "", s)               # 末尾の {class: go}
+        m = re.match(r'^(?P<lhs>(?:[^:"]|"[^"]*")+?)\s*:\s*(?P<label>.*)$', s)
+        lhs, label = (m.group("lhs"), _clean_label(m.group("label"))) if m else (s, "")
+        ends = [x.strip() for x in D2_ARROW_RE.split(lhs) if x.strip()]
+        if len(ends) > 1:                                      # 線
+            for e in ends:
+                nodes.setdefault(e, False)
+            if label:
+                labels.append(label)
+        elif ends:
+            nodes[ends[0]] = nodes.get(ends[0], False) or bool(label)
+            if label:
+                labels.append(label)
+    labels += [n for n, has in nodes.items() if not has]        # 文言の無い箱は名前がそのまま出る
+    return Figure("flow", labels, max(1, len(nodes)))
+
+
+MERMAID_NODE_RE = re.compile(r'([A-Za-z_][\w-]*)\s*(?:\[\[|\[\(|\(\[|\(\(|\{\{|\[|\(|\{|>)\s*"?([^\]\)\}"]*)"?\s*'
+                             r'(?:\]\]|\)\]|\]\)|\)\)|\}\}|\]|\)|\})')
+MERMAID_EDGE_RE = re.compile(r'\|\s*"?([^|"]*?)"?\s*\|')
+
+
+def mermaid_figure(src: str) -> Figure:
+    """{mermaid} の流れ図: 箱の文言と線の文字。流れ図でない図（gantt など）は1要素とだけ数える。"""
+    body = [l for l in src.splitlines() if l.strip() and not l.strip().startswith("%%")]
+    if not body or not re.match(r"\s*(?:flowchart|graph)\b", body[0]):
+        return Figure("mermaid", [], 1)
+    labels, nodes = [], set()
+    for l in body[1:]:
+        s = l.strip()
+        if s.startswith(("classDef", "class ", "style ", "linkStyle", "click ", "end", "direction")):
+            continue
+        if s.startswith("subgraph"):
+            title = re.sub(r"^subgraph\s+[\w-]*\s*", "", s)
+            if title:
+                labels.append(_clean_label(title.strip("[]")))
+            continue
+        for m in MERMAID_NODE_RE.finditer(s):
+            nodes.add(m.group(1))
+            if m.group(2).strip():
+                labels.append(_clean_label(m.group(2)))
+        labels += [_clean_label(m.group(1)) for m in MERMAID_EDGE_RE.finditer(s) if m.group(1).strip()]
+    return Figure("mermaid", labels, max(1, len(nodes)))
+
+
+def archfig_figure(src: str) -> Figure:
+    """archfig.draw: 箱の名前と説明、枠の見出し、矢印の文字、凡例。要素は箱の数。"""
+    labels, boxes = [], 0
+    for raw in src.splitlines():
+        s = re.sub(r"\s+#.*$", "", raw).strip()
+        if not s or s.startswith("#"):
+            continue
+        head = s.split(maxsplit=1)[0]
+        if head == "箱":
+            t = s.split(maxsplit=4)
+            if len(t) == 5:
+                boxes += 1
+                text = re.sub(r"\[[^\]]*\]", "", t[4])
+                labels += [_clean_label(x) for x in re.split(r"[｜|]", text) if _clean_label(x)]
+                labels += [x for x in re.findall(r"\[([^\]]*)\]", t[4]) if x not in ("灰", "点線")]
+        elif head == "枠":
+            t = s.split(maxsplit=3)
+            if len(t) == 4:
+                text = re.sub(r"\[[^\]]*\]", "", t[3]).strip()
+                labels += [text] if text else []
+                labels += [x for x in re.findall(r"\[([^\]]*)\]", t[3]) if x not in ("青", "灰", "点線")]
+        elif head == "矢印":
+            t = s.split(maxsplit=4)
+            if len(t) == 5:
+                text = re.sub(r"\[[^\]]*\]", "", t[4]).strip()
+                labels += [text] if text else []
+        elif head == "凡例":
+            labels += [s.split(maxsplit=1)[1]] if len(s.split(maxsplit=1)) > 1 else []
+    return Figure("archfig", [l for l in labels if l], max(1, boxes))
+
+
+def schedule_figure(src: str) -> Figure:
+    """schedule.draw: 作業の名前（`名前｜理由`）、区切りの見出し、線の文字。要素は作業の行。"""
+    labels, work = [], []
+    for raw in src.splitlines():
+        s = re.sub(r"\s+#.*$", "", raw).strip()
+        if not s or s.startswith("#"):
+            continue
+        head = s.split(maxsplit=1)[0]
+        if head in ("年", "期間", "列名"):
+            continue
+        if head == "線":
+            t = s.split(maxsplit=2)
+            labels += [t[2]] if len(t) == 3 else []
+        elif s.startswith("[") and s.endswith("]"):
+            labels.append(s[1:-1].strip())
+        else:
+            t = s.split(maxsplit=2)
+            if len(t) == 3:
+                name, _, why = t[2].partition("｜")
+                labels += [x for x in (name.strip(), why.strip()) if x]
+                work.append((name.strip(), bool(why.strip())))
+    return Figure("schedule", labels, max(1, len(work)), work=work)
+
+
+def _call_name(node: ast.AST) -> str:
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if isinstance(node, ast.Name):
+        parts.append(node.id)
+    return ".".join(reversed(parts))
+
+
+def _strings(node: ast.AST | None) -> list[str]:
+    """式の中の文字列（f 文字列の埋め込みは2字として数える）。"""
+    if node is None:
+        return []
+    inner = {id(v) for n in ast.walk(node) if isinstance(n, ast.JoinedStr) for v in ast.walk(n) if v is not n}
+    out = []
+    for n in ast.walk(node):
+        if id(n) in inner:
+            continue                           # f 文字列の中の部分は、f 文字列ごと数える
+        if isinstance(n, ast.Constant) and isinstance(n.value, str):
+            out.append(n.value)
+        elif isinstance(n, ast.JoinedStr):
+            out.append("".join(v.value if isinstance(v, ast.Constant) else "00" for v in n.values))
+    return [_clean_label(s) for s in out if _clean_label(s)]
+
+
+def _first_arg(call: ast.Call, name: str = "") -> ast.AST | None:
+    if call.args:
+        return call.args[0]
+    return next((k.value for k in call.keywords if k.arg == name), None)
+
+
+def _items(node: ast.AST | None) -> list[ast.AST] | None:
+    return list(node.elts) if isinstance(node, (ast.List, ast.Tuple)) else None
+
+
+def python_figures(code: str) -> list[Figure]:
+    """{python} のセルの図: parts.*・archfig.draw・schedule.draw・figs.*・ax.text／annotate の文字。"""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return []
+    figs_: list[Figure] = []
+    chart_text: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = _call_name(node.func)
+        short = name.split(".")[-1]
+        arg0 = _first_arg(node)
+        if name == "parts.flow" and isinstance(arg0, ast.Constant) and isinstance(arg0.value, str):
+            figs_.append(d2_figure(arg0.value))
+        elif name == "archfig.draw" and isinstance(arg0, ast.Constant) and isinstance(arg0.value, str):
+            figs_.append(archfig_figure(arg0.value))
+        elif name == "schedule.draw" and isinstance(arg0, ast.Constant) and isinstance(arg0.value, str):
+            figs_.append(schedule_figure(arg0.value))
+        elif name in ("parts.cards", "parts.steps"):
+            items = _items(arg0)
+            work = []
+            for it in items or []:
+                parts_ = _items(it) or []
+                first = _strings(parts_[0]) if parts_ else []
+                work.append(((first or ["?"])[0], len(parts_) >= 3 and bool(_strings(parts_[2]))))
+            arrows = any(k.arg == "arrows" and isinstance(k.value, ast.Constant) and k.value.value for k in node.keywords)
+            fig = Figure("parts", _strings(arg0), len(items) if items is not None else 1, diagram=False,
+                         work=work if (name == "parts.steps" or arrows) else [])
+            figs_.append(fig)
+        elif name in ("figs.timeline",):
+            items = _items(arg0)
+            work = []
+            for it in items or []:
+                first = _strings((_items(it) or [None])[0])
+                if first:
+                    nm, _, why = first[0].partition("｜")
+                    work.append((nm, bool(why.strip())))
+            figs_.append(Figure("timeline", _strings(arg0), len(items) if items is not None else 1, work=work))
+        elif name in ("parts.bars", "parts.echart_bars", "figs.bars", "parts.stack", "figs.direction"):
+            items = _items(arg0)
+            figs_.append(Figure("parts", _strings(arg0), len(items) if items is not None else 1, diagram=False))
+        elif name in ("parts.stat", "parts.pictos", "parts.callout"):
+            figs_.append(Figure("parts", _strings(node), 1, diagram=False))
+        elif short == "text" and len(node.args) >= 3 and name != "parts.text":
+            chart_text += _strings(node.args[2])
+        elif short == "annotate" and node.args:
+            chart_text += _strings(node.args[0])
+    if not figs_ and PLOT_RE.search(code):
+        figs_.append(Figure("chart", chart_text, 1))
+    elif chart_text:
+        figs_.append(Figure("chart", chart_text, 0))
+    return figs_
+
+
+def slide_figures(s: Slide) -> list[Figure]:
+    out = []
+    for info, code in s.cells:
+        if MERMAID_RE.match(info):
+            out.append(mermaid_figure(code))
+        elif re.match(r"\{python", info):
+            out += python_figures(code)
+    return out
+
+
+TABLE_SEP_RE = re.compile(r"^\s*\|?\s*:?-{3,}")
+NO_ELEMENT_RE = re.compile(r"\{[^}]*\.(?:lead|source|arrow|small|muted)\b[^}]*\}\s*$")
+
+
+def slide_elements(s: Slide, figures: list[Figure]) -> tuple[int, str]:
+    """1枚の要素の数と内訳。箇条1つ・表のデータの行1つ・段落1つ・カード1枚・図の箱1つ・画像1つを1と数える。
+    主張の1文（`.lead`）・出典・注記（`.small`・`.muted`）・確認点・列の見出し（`###`）は数えない。
+    左右で対比する枚（`.pair`）は列ごとに数えて大きいほう（左の行と右の行は組で読む）。"""
+    per_col: dict[int | None, int] = {}
+    kinds = {"箇条": 0, "表の行": 0, "段落": 0}
+    check_lines = {ln for ln, _ in s.checks}
+    grouped: set[int] = set()            # 条件と扱いの組（.outcome）・担当の列（.roles の列）は、段落がいくつあっても1つ
+    table_run = 0
+    for ln, raw in s.body:
+        t = raw.strip()
+        if t.startswith("|") and ln not in check_lines:
+            table_run += 1
+            if table_run > 1 and not TABLE_SEP_RE.match(t):     # 表の見出しの行と区切りの行は数えない
+                kinds["表の行"] += 1
+                per_col[s.body_col.get(ln)] = per_col.get(s.body_col.get(ln), 0) + 1
+            continue
+        table_run = 0
+        if ln in check_lines or not strip_md(t) or t.startswith("#") or IMAGE_RE.search(t):
+            continue
+        div_ln, div_attrs = s.body_div.get(ln, (0, ""))
+        group = div_ln if (".outcome" in div_attrs or (div_ln and ".column" in div_attrs
+                                                       and any(".roles" in a for a in s.divs))) else 0
+        if group and group in grouped:
+            continue
+        if group:
+            grouped.add(group)
+        if NO_ELEMENT_RE.search(t) or re.match(r"^\[[^\]]*\]\{[^}]*\.(?:lead|source|arrow)\b", t):
+            continue
+        kind = "箇条" if BULLET_RE.match(raw) else "段落"
+        kinds[kind] += 1
+        key = s.body_col.get(ln)
+        per_col[key] = per_col.get(key, 0) + 1
+    cols = [v for k, v in per_col.items() if k is not None]
+    if any(".pair" in a for a in s.divs) and cols:
+        text_n = max(cols) + per_col.get(None, 0)
+    else:
+        text_n = sum(per_col.values())
+    fig_n = sum(f.boxes for f in figures) + len(s.images)
+    if not figures and s.figures:
+        fig_n += len(s.figures)
+    detail = "・".join(f"{k}{v}" for k, v in kinds.items() if v)
+    if fig_n:
+        detail += ("・" if detail else "") + f"図の要素{fig_n}"
+    return text_n + fig_n, detail
+
+
 def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | None = None) -> list[Issue]:
     issues: list[Issue] = []
     uses_imgfig = any("imgfig" in line for line in deck.all_lines)    # 写真の図を使うデッキ（枚数を手で書かせない）
@@ -808,6 +1130,11 @@ def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | Non
                                 f"聞き手の欄が無い（{'、'.join(missing)}）。`<!-- audience-knows: 見た資料・ふだん使う語 -->`、"
                                 "`<!-- audience-cares: 関心 -->`、`<!-- audience-does: この資料で何をするか（知っておく・確認する・作業する） -->` "
                                 "を頭に書き、slide-reader にも渡す"))
+    if status == "approved" and "purpose" not in deck.meta:
+        issues.append(Issue("warning", deck.meta.get("audience", (1, ""))[0], None, "purpose-missing",
+                            "目的が無い。`<!-- purpose: 読み手が減らしたい手間・得たいもの -->` を頭に書く（作り手が測りやすい指標から"
+                            "組まない）。骨子の連読で、各枚がこの目的にどう効くかを言えない枚は削る"))
+    work_deck = "作業" in deck.meta.get("audience-does", (0, ""))[1]
     claims, claim_errors, claim_warns = load_claims_for(deck.path.parent)
     # claims.csv があるデッキは `claims: required` と同じに扱う。表があるのに宣言が無いと claims の無い枚が通り、
     # 表の note に書かれた誤りを読まずに済ませられた（2026-10-08）
@@ -863,6 +1190,20 @@ def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | Non
         issues.append(Issue("warning", plain_slides[0].line, plain_slides[0], "text-heavy",
                             f"本編{len(typed)}枚のうち{len(plain_slides)}枚が文字だけ（種類 text・table、図なし）。3点の並列は cards、"
                             "段階・分岐は flow、数は number・chart にできないかを枚ごとに見直す（references/slide_types.md）"))
+
+    # 枚ごとの「持ち帰る一言」と「目が行く所1つ」（骨子の段で書く）。欠けた枚はデッキで1件にまとめる
+    if status in STATUSES:
+        lacking = [t for t in main if t.level == 2 and (status == "ghost" or has_content(t))
+                   and any(v is None or "[要確認]" in v for v in (t.takeaway, t.focus))]
+        if lacking:
+            nums = "・".join(str(t.index) for t in lacking[:12]) + ("…" if len(lacking) > 12 else "")
+            issues.append(Issue("warning", lacking[0].line, lacking[0], "takeaway-missing",
+                                f"持ち帰る一言か目が行く所が無い枚（{nums}枚目）。骨子の各枚に `<!-- takeaway: 待ち時間が半分になる -->`"
+                                f"（全角{LIMITS['takeaway_chars_warn']}字まで）と `<!-- focus: 右の棒 -->` を書く。検収で、PNG だけを見た読み手の一言と比べる"))
+        for t in main:
+            if t.takeaway and zen_len(t.takeaway) > LIMITS["takeaway_chars_warn"]:
+                issues.append(Issue("warning", t.line, t, "takeaway-length",
+                                    f"持ち帰る一言が全角{zen_len(t.takeaway):g}字 > {LIMITS['takeaway_chars_warn']}字。一言で言えないなら、主張が2つ入っていないかを見る"))
 
     hedge_total = 0
     for s in deck.slides:
@@ -1013,6 +1354,32 @@ def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | Non
                     issues.append(Issue("warning", s.line, s, "ratio-without-count",
                                         f"割合・倍率（{m.group(0).strip()}）に、何件中かが無い。「N件中 a件」を添えるか、"
                                         "見出しに `{denominator=\"…\"}` で標本を書く"))
+            names = [m.group(0) for _, t in unquoted for m in PERSON_RE.finditer(t) if m.group(1) not in PERSON_STOP]
+            if names:
+                issues.append(Issue("warning", s.line, s, "person-name",
+                                    f"人名（{'、'.join(dict.fromkeys(names[:3]))}）。担当が決まっていなければ役割で書く"
+                                    "（「経理課の担当者」）。決まっているなら、聞き手がその人を知っているかを見る"))
+            for ln, t in unquoted:
+                m = REQUEST_RE.search(t)
+                if m:
+                    issues.append(Issue("warning", ln, s, "request",
+                                        f"頼みごとの文 `{m.group(0)}`。口頭でする頼みは資料に書かない。資料には決めたことと、次に誰が何をするかを書く"))
+                    break
+            for ln, t in unquoted:
+                m = QUESTION_RE.search(t)
+                if m:
+                    issues.append(Issue("warning", ln, s, "question",
+                                        f"問いの文 `{m.group(0)}`。記録・コード・前の資料を調べれば分かることなら、調べて答えを書く。"
+                                        "聞き手にしか答えられない問いなら、口頭で聞く（資料に質問の枚を作らない）"))
+                    break
+            pending = bool(claims) and any(claims.get(c, {}).get("status") in ("未決", "想定") for c in s.claims)
+            for ln, t in unquoted:
+                m = DEADLINE_RE.search(t)
+                if m and (pending or DEPENDS_RE.search(t)):
+                    issues.append(Issue("warning", ln, s, "date-depends",
+                                        f"相手次第の日付を言い切っている（`{m.group(0)}`）。相手の返事やレビューを待つなら、日付ではなく"
+                                        "「返事から3営業日」のように書くか、決まってから書く"))
+                    break
         hedges = []
         for ln, t in unquoted:
             for p in ng.get("hedge", []):
@@ -1063,6 +1430,31 @@ def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | Non
         if s.appendix:
             continue   # appendix は密度制限を免除
 
+        figures = slide_figures(s)
+        if status != "ghost" and s.level == 2:
+            n_el, detail = slide_elements(s, figures)
+            if n_el > lim["elements_warn"]:
+                issues.append(Issue("warning", s.line, s, "elements",
+                                    f"要素が{n_el}個（{detail}）> {lim['elements_warn']}個。聞き手が同時に持てるのは4前後。目が行く所を1つに絞り"
+                                    "（`<!-- focus: -->`）、残りは付録かノートへ"))
+            for f in figures:
+                fc = sum(zen_len(x) for x in f.labels)
+                if f.diagram and (fc > LIMITS["figure_chars_warn"] or len(f.labels) > LIMITS["figure_labels_warn"]):
+                    issues.append(Issue("warning", s.line, s, "figure-text",
+                                        f"図の中の文字が多い（ラベル{len(f.labels)}個・全角{fc:g}字。上限は{LIMITS['figure_labels_warn']}個・"
+                                        f"{LIMITS['figure_chars_warn']}字）。文を箱に入れて矢印でつながない。図は形（並び・流れ・数）だけにし、"
+                                        "言いたいことは `.lead` の1文に"))
+            work_slide = work_deck or bool(WORK_SLIDE_RE.search(" ".join(
+                [s.title, s.kicker or ""] + [c for _, c in s.comments if "evidence" in c or "takeaway" in c]
+                + [strip_md(t) for _, t in s.body if ".lead" in t])))
+            missing = [n for f in figures if f.work and (f.kind in ("schedule", "timeline") or work_slide)
+                       for n, ok in f.work if not ok]
+            if missing:
+                issues.append(Issue("warning", s.line, s, "step-reason",
+                                    f"作業の並びに理由の無い項目（{'、'.join(missing[:4])}{'…' if len(missing) > 4 else ''}）。なぜその作業が要るか・"
+                                    "なぜその順かを書く: schedule.draw・figs.timeline は `名前｜理由`、parts.steps・parts.cards は "
+                                    "`(見出し, 本文, 理由)`"))
+
         # 列（.column）に分けた枚は列ごとに数える。左右で対比する型は合計すると必ず上限を超え、
         # 読み手から見た1列あたりの量を測れないため（2026-10-07）。列の外の箇条書きは1つの群として数える
         per_col: dict[int | None, int] = {}
@@ -1086,9 +1478,14 @@ def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | Non
                                 f"{nlines}行 > {lim['lines_block']}行。話す内容は ::: {{.notes}} へ移す"))
 
         chars = sum(zen_len(t) for _, t in visible)
+        fig_chars = sum(zen_len(x) for f in figures for x in f.labels)
         if chars > lim["body_chars_block"]:
             issues.append(Issue("block", s.line, s, "body-chars",
                                 f"本文 全角{chars:g}字 > {lim['body_chars_block']}字。説明文はノートへ、スライドには証拠だけ"))
+        elif chars + fig_chars > lim["body_chars_block"]:
+            issues.append(Issue("warning", s.line, s, "figure-chars",
+                                f"本文 全角{chars:g}字＋図の中の文字 {fig_chars:g}字 > {lim['body_chars_block']}字。本文から図のラベル・"
+                                "カードへ文を移しても、読む量は減らない。言いたいことを1つにして文を減らす"))
 
         if len(s.code) > LIMITS["code_lines_block"]:
             issues.append(Issue("block", s.code[0][0], s, "code-lines",
@@ -1117,6 +1514,8 @@ def title_list(deck: Deck) -> str:
                else "動き: あり（枚を開くと図解の部品が動き、クリックで1段ずつ出せる。止めるなら YAML に motion: false）")
     if "decided-by" in deck.meta:
         out.append(f"決めた人: {deck.meta['decided-by'][1]}")
+    if "purpose" in deck.meta:
+        out.append(f"目的: {deck.meta['purpose'][1]}（各枚がこれにどう効くかを言えない枚は削る）")
     if deck.meta.get("kind", (0, ""))[1]:
         out.append(f"種類: {deck.meta['kind'][1]}（1枚＝決めたこと1つ＋確認点1つ）")
     in_appendix = False
@@ -1133,6 +1532,10 @@ def title_list(deck: Deck) -> str:
             (CHECK_COMMENT_RE.search(c).group(1) for _, c in s.comments if CHECK_COMMENT_RE.search(c)), "")
         if chk:
             line += f"\n      確認点: {chk}"
+        if s.takeaway:
+            line += f"\n      一言: {s.takeaway}"
+        if s.focus:
+            line += f"\n      目が行く所: {s.focus}"
         if s.types:
             line += f"\n      種類: {', '.join(s.types)}"
         if s.denominator:
@@ -1148,13 +1551,15 @@ def standalone_texts(deck: Deck) -> list[tuple[Slide, str]]:
     ノート・コメント・コード・他の枚は入れない。1枚ごとに別のコンテキストで読ませ、知らない語（デッキの中で作った
     呼び名・前の枚でしか説明していない語）を拾うため（2026-10-19。「内観寄りの版」のような名前が、その枚だけでは
     何を指すか分からないまま通っていた）。"""
-    audience = deck.meta.get("audience", (0, ""))[1]
+    fields = [("聴衆", "audience"), ("聴衆が見たもの・使う語", "audience-knows"), ("聴衆の関心", "audience-cares"),
+              ("聴衆がこの資料ですること", "audience-does"), ("聴衆の目的", "purpose")]
+    header = [f"<!-- {label}: {deck.meta[key][1]} -->" for label, key in fields if key in deck.meta]
     out = []
     for s in deck.slides:
         if s.appendix or not has_content(s):
             continue
         head = ((s.kicker + "｜") if s.kicker else "") + strip_md(s.title)
-        lines = [f"<!-- 聴衆: {audience} -->", "", f"## {head}" if s.title else "## (タイトルなし)", ""]
+        lines = [*(header or ["<!-- 聴衆: -->"]), "", f"## {head}" if s.title else "## (タイトルなし)", ""]
         for _, raw in s.body:
             t = re.sub(r"<!--.*?-->", "", raw).rstrip()
             if t.strip():
