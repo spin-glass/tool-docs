@@ -270,7 +270,7 @@ class Skill(unittest.TestCase):
             self.assertEqual(out.returncode, 0, out.stderr)
             reg = (v / "src/videos.ts").read_text(encoding="utf-8")
             self.assertIn('import v_2026_12_20_x_y from "../2026-12-20-x-y";', reg)
-            self.assertIn("  v_2026_12_20_x_y,\n];", reg)
+            self.assertIn("  v_2026_12_20_x_y,\n  ...LOCAL,\n];", reg)   # 外の動画（LOCAL）は最後のまま
             self.assertIn('id: "2026-12-20-x-y"', (v / "2026-12-20-x-y/index.tsx").read_text(encoding="utf-8"))
             self.assertNotEqual(subprocess.run(["node", "scripts/new.mjs", "bad"], cwd=v, capture_output=True).returncode, 0)
 

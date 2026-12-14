@@ -21,7 +21,7 @@ import {
   UserIcon,
   useSec,
   VideoFrame,
-} from "../src/parts";
+} from "@tool-slides/parts";
 import timeline from "./timeline.json";
 
 const { tl, cue, sent, sceneSpan } = makeTimeline(timeline);

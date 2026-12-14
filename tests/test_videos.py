@@ -63,7 +63,7 @@ class Registry(unittest.TestCase):
     def test_generated_media_is_ignored(self):
         name = video_dirs()[0].name
         paths = ["videos/public/x/narration.wav", "videos/node_modules", f"videos/{name}/cache/a.mp3", f"videos/{name}/out/a.mp4",
-                 f"videos/{name}/_check/scene-01.png"]
+                 f"videos/{name}/_check/scene-01.png", "videos/local.gen.ts"]
         out = subprocess.run(["git", "check-ignore", *paths], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(sorted(out.stdout.split()), sorted(paths), "声・mp4・node_modules は git に入れない（.gitignore）")
 
@@ -85,6 +85,49 @@ class Timelines(unittest.TestCase):
                     self.assertIn(s["scene"], {x["id"] for x in tl["scenes"]}, k)
                 for k, t in tl["cues"].items():
                     self.assertTrue(0 <= t <= dur, f"合図 {k} が動画の外: {t}")
+
+
+class Aliases(unittest.TestCase):
+    def test_scenes_read_parts_by_alias(self):
+        # リポジトリの外の動画と同じ書き方にする（外のフォルダから ../src は引けない）
+        for d in [*video_dirs(), VIDEOS / "_template"]:
+            for f in d.glob("*.tsx"):
+                text = f.read_text(encoding="utf-8")
+                self.assertNotIn("../src/", text, f)
+        reg = (VIDEOS / "src/videos.ts").read_text(encoding="utf-8")
+        self.assertIn('from "@local-videos"', reg)
+        self.assertIn("...LOCAL,", reg)
+
+
+@unittest.skipUnless(HAS_NODE, SKIP_NODE)
+class Outside(unittest.TestCase):
+    """リポジトリの外の動画（npm run new -- <外のパス>）。手元に local.gen.ts があれば触らずに飛ばす。"""
+
+    def test_outside_folder(self):
+        local = VIDEOS / "local.gen.ts"
+        if local.exists():
+            self.skipTest("videos/local.gen.ts がある（手元の外の動画の一覧を書き換えない）")
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp) / "2026-12-31-outside-test"
+            try:
+                out = subprocess.run(["node", "scripts/new.mjs", str(dst)], cwd=VIDEOS, capture_output=True, text=True, timeout=60)
+                self.assertEqual(out.returncode, 0, out.stderr)
+                self.assertTrue(local.exists())
+                self.assertIn(f'"{dst.resolve()}"', local.read_text(encoding="utf-8"))   # リンクをたどった本当のパス
+                self.assertFalse((dst / "node_modules").exists())
+                out = subprocess.run(["npx", "tsc", "--noEmit"], cwd=VIDEOS, capture_output=True, text=True, timeout=300)
+                self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+                subprocess.run(["sh", "scripts/font.sh"], cwd=VIDEOS, check=True, capture_output=True, timeout=300)
+                out = subprocess.run(["node", "scripts/stills.mjs", dst.name, tmp, "a=5"], cwd=VIDEOS,
+                                     capture_output=True, text=True, timeout=600)
+                self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+                self.assertTrue((Path(tmp) / "a.png").is_file())
+                bad = subprocess.run(["node", "scripts/link.mjs", str(VIDEOS / video_dirs()[0].name)], cwd=VIDEOS,
+                                     capture_output=True, text=True)
+                self.assertNotEqual(bad.returncode, 0)          # videos/ の中の動画は link しない
+            finally:
+                subprocess.run(["node", "scripts/link.mjs", "--remove", str(dst)], cwd=VIDEOS, capture_output=True)
+            self.assertFalse(local.exists())                    # 最後の1本を外したら一覧ごと消す
 
 
 @unittest.skipUnless(HAS_NODE, SKIP_NODE)
