@@ -89,6 +89,7 @@ Devin は互換として `~/.claude/skills/` を読むので、上のリンク�
 | 設計書の構造（章ごとの読む字数・表の割合・型・参照と、前置き・引く表の位置・同じ型の連続・未決の位置の warning） | `python3 .claude/skills/design-doc/scripts/check_doc.py --structure decks/<name>/design/_source/<doc>.md` |
 | 原文と書き直しの比較（字数・段落数・一般論） | `python3 .claude/skills/design-doc/scripts/check_doc.py --original decks/<name>/design/_source/<doc>.md decks/<name>/design/<doc>.md` |
 | 主張の表の検査 | `python3 .claude/skills/design-doc/scripts/claims.py decks/<name>/claims.csv` |
+| デッキのノートから解説動画の台本の下書きを作る（1回だけ） | `python3 .claude/skills/explainer/scripts/script_from_deck.py decks/<name>/index.qmd videos/<id>` |
 | 解説動画の台本の検査 | `python3 .claude/skills/explainer/scripts/check_script.py videos/<id>`（`cd videos && npm run check -- <id>`） |
 | 解説動画の声と語の時刻・書き出し | `cd videos && npm run tts -- <id>` → `npm run render -- <id>`（手順は `videos/README.md`） |
 | 解説動画の検収（場面のコマ・合図のコマの一覧・聞き取り・照合） | `.claude/skills/explainer/scripts/check_video.sh videos/<id>` |

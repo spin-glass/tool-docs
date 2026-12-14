@@ -17,6 +17,7 @@ SCRIPTS = ROOT / ".claude/skills/explainer/scripts"
 sys.path[:0] = [str(SCRIPTS), str(ROOT / "shared")]
 import asr  # noqa: E402
 import check_script  # noqa: E402
+import script_from_deck  # noqa: E402
 import scriptmd  # noqa: E402
 import textcheck  # noqa: E402
 import tts  # noqa: E402
@@ -202,6 +203,44 @@ class Acceptance(unittest.TestCase):
     def test_asr_differences(self):
         self.assertEqual(asr.norm("有意でなければ、Aのまま。"), "有意でなければaのまま")
         self.assertEqual(asr.diffs(asr.norm("次に粗利。"), asr.norm("次にあらり。")), ["粗利→あらり"])
+
+
+class FromDeck(unittest.TestCase):
+    def test_draft_from_the_sample_deck(self):
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / "v"
+            out = subprocess.run([sys.executable, str(SCRIPTS / "script_from_deck.py"),
+                                  str(ROOT / "decks/2026-12-14-model-switch/index.qmd"), str(dst)], capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            s = scriptmd.parse(dst / "script.md")
+            self.assertEqual(s.status, "ghost")
+            self.assertEqual([sc.id for sc in s.scenes], [f"slide0{i}" for i in range(1, 6)])
+            self.assertEqual([sc.label for sc in s.scenes], ["問い", "判断の順番", "評価と実測", "数字で判断", "まとめ"])
+            self.assertEqual(s.scenes[0].fields["形"][1], "問い")
+            self.assertEqual(s.scenes[-1].fields["形"][1], "まとめ")
+            self.assertEqual(s.scenes[1].fields["一言"][1], "有意か、1割以上か、コストの順に止まる")   # 枚の takeaway
+            self.assertTrue(all(not sc.sentences for sc in s.scenes))                        # ノートの文はコメントの中
+            text = (dst / "script.md").read_text(encoding="utf-8")
+            self.assertIn("- s02_2: まずクリック率の差が有意か。", text)                         # （クリック）を外して文に分ける
+            self.assertNotIn("クリック）", text)
+            self.assertIn("source: decks/2026-12-14-model-switch/index.qmd @ ", text)
+            got = {(i.severity, i.rule) for i in check_script.check_script(s, NG)}
+            self.assertNotIn(("block", "ghost-body"), got)
+            self.assertIn(("block", "placeholder"), got)          # 問いと動画の長さは本人と決める
+            self.assertIn(("block", "gate-minutes"), got)
+            # 書いた台本は上書きしない（雛形のままなら上書きする）
+            again = subprocess.run([sys.executable, str(SCRIPTS / "script_from_deck.py"),
+                                    str(ROOT / "decks/2026-12-14-model-switch/index.qmd"), str(dst)], capture_output=True, text=True)
+            self.assertEqual(again.returncode, 2)
+
+    def test_inline_code_in_titles(self):
+        s = script_from_deck.draft(ROOT / "decks/2026-10-25-gsap-demo/index.qmd")
+        self.assertIn("オフライン評価で1位の…は、実測では…に抜かれた", s)
+        self.assertNotIn("{python}", s)
+
+    def test_sentences(self):
+        notes = [(1, "（クリック）まず差を見ます。（クリック）次に区間。"), (2, "最後にコスト！")]
+        self.assertEqual(script_from_deck.sentences(notes), ["まず差を見ます。", "次に区間。", "最後にコスト！"])
 
 
 class Skill(unittest.TestCase):
