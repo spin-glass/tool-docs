@@ -3,13 +3,15 @@
   "private": true,
   "description": "解説動画（Remotion）。Node はこのフォルダの中に閉じる。remotion と @remotion/* は同じ版に固定（^ なし）。初回だけ `npm ci`",
   "scripts": {
+    "new": "node scripts/new.mjs",
     "studio": "sh scripts/font.sh && remotion studio src/index.ts",
     "render": "sh scripts/render.sh",
     "still": "sh scripts/font.sh && remotion still src/index.ts",
-    "tts": "uv run --no-project --with edge-tts python -I scripts/tts.py",
+    "tts": "uv run --no-project --with edge-tts python -I ../.claude/skills/explainer/scripts/tts.py",
     "brand": "python3 ../.claude/skills/slides/scripts/brand.py --json > src/brand.json",
     "font": "sh scripts/font.sh",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check": "python3 ../.claude/skills/explainer/scripts/check_script.py"
   },
   "dependencies": {
     "@remotion/bundler": "4.0.549",

@@ -1,12 +1,16 @@
 import React from "react";
-import { AbsoluteFill, Audio, getStaticFiles, staticFile } from "remotion";
+import { AbsoluteFill, Audio, getStaticFiles, staticFile, useVideoConfig } from "remotion";
 import { C } from "./brand";
 import { FONT_FAMILY } from "./font";
 import { prog, Span, Timeline, useSec } from "./time";
 
-/** 1本の外枠：白地・書体・声・字幕。声（public/<id>/narration.wav）が無いときは音なしで描く（1コマの確認用）。 */
-export const VideoFrame: React.FC<{ id: string; tl: Timeline; children: React.ReactNode }> = ({ id, tl, children }) => {
+/**
+ * 1本の外枠：白地・書体・声・字幕。声は public/<id>/narration.wav（id は登録した動画の id＝フォルダ名）。
+ * 声が無いときは音なしで描く（1コマの確認用。mp4 の書き出しは scripts/render.sh が声の有無を先に見る）。
+ */
+export const VideoFrame: React.FC<{ tl: Timeline; children: React.ReactNode }> = ({ tl, children }) => {
   const sec = useSec();
+  const { id } = useVideoConfig();
   const audio = `${id}/narration.wav`;
   const hasAudio = (getStaticFiles() ?? []).some((f) => f.name === audio);
   return (

@@ -9,6 +9,7 @@
 | 語の検査（使わない語・未確定の記述・上からの言い方・中身のない語・職場で使わない言い方・決めさせる言い方・見たか分からない資料・作り手の呼び名） | `shared/textcheck.py`＋辞書 `.claude/skills/slides/references/ng_words.md`＋利用者ごとの辞書 | `lint_slides.py`（枚の本文と `--text`）、`check_doc.py` | 台本の文の検査 |
 | 作る前に決める項目（聞き手・してほしいこと・長さ・骨子の承認と承認し直し） | `shared/brief.py` | デッキの頭の `<!-- audience: … -->` | 台本 `script.md` の先頭の YAML |
 | 検収の記録（別のコンテキストの読み手の返事を、今の版と比べる） | `shared/acceptance.py`＋`.claude/agents/slide-reader.md`・`slide-glance.md` | 1枚＝1単位（`_check/standalone/slide-NN.*`） | 1場面＝1単位 |
+| Stop hook の仕組み（このセッションが書き換えたファイルだけを見る・同じ Stop の2回目は何もしない・続けて止めた回数の上限） | `shared/stophook.py` | `lint_slides.py --hook` | `check_script.py --hook` |
 | 画面の決まり（1文1変化、話している所を指す、短い語と大きな数字、問い・現在地・まとめ、値は図に） | `shared/screen_rules.md` | `slides` スキル | `explainer` スキル |
 | 数字の出典と主張の表 | `.claude/skills/design-doc/scripts/claims.py`、`measurement-integrity` スキル | `claims.csv` | 台本の数字にも同じ表を使う |
 
