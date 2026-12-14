@@ -205,8 +205,6 @@ def echart_bars(labels: Sequence[str], values: Sequence[float], highlight: str |
 
 _REPO = Path(__file__).resolve().parents[4]          # <repo>/.claude/skills/slides/scripts → <repo>
 _D2_DIR = _REPO / "tools" / "d2"
-_FONT_NAME = "NotoSansJP[wght].ttf"
-_FONT_URL = "https://github.com/google/fonts/raw/main/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf"   # OFL
 
 
 def _d2_classes() -> str:
@@ -227,18 +225,8 @@ def _d2_classes() -> str:
 
 
 def _font_source() -> Path:
-    """Noto Sans JP（可変フォント）の保存先。SLIDES_FONT_TTF → theme/fonts → ~/.cache/tool-slides（無ければ取得）。"""
-    env = os.environ.get("SLIDES_FONT_TTF")
-    if env and Path(env).is_file():
-        return Path(env)
-    for p in (_REPO / "theme" / "fonts" / _FONT_NAME, Path.home() / ".cache" / "tool-slides" / _FONT_NAME):
-        if p.is_file():
-            return p
-    import urllib.request
-    dst = Path.home() / ".cache" / "tool-slides" / _FONT_NAME
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    urllib.request.urlretrieve(_FONT_URL, dst)
-    return dst
+    """Noto Sans JP（可変フォント）。探し方は brand.font_file（解説動画と同じファイルを使う）。"""
+    return brand.font_file()
 
 
 def _subset_fonts(text: str, d: Path) -> tuple[Path, Path]:

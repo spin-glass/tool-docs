@@ -35,3 +35,9 @@ experiments/**/_source/
 tools/d2/node_modules/
 decks/**/_flow/
 .render_check.lock/
+
+# 解説動画（videos/、Remotion）。Node は videos/ の中に閉じる。声・mp4・書体は作り直せるので入れない（末尾に / を付けない＝リンクにも当てる）
+videos/node_modules
+videos/public
+videos/*/cache
+videos/*/out

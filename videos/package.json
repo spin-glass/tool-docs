@@ -1,0 +1,27 @@
+{
+  "name": "tool-slides-videos",
+  "private": true,
+  "description": "解説動画（Remotion）。Node はこのフォルダの中に閉じる。remotion と @remotion/* は同じ版に固定（^ なし）。初回だけ `npm ci`",
+  "scripts": {
+    "studio": "sh scripts/font.sh && remotion studio src/index.ts",
+    "render": "sh scripts/render.sh",
+    "still": "sh scripts/font.sh && remotion still src/index.ts",
+    "tts": "uv run --no-project --with edge-tts python -I scripts/tts.py",
+    "brand": "python3 ../.claude/skills/slides/scripts/brand.py --json > src/brand.json",
+    "font": "sh scripts/font.sh",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.549",
+    "@remotion/cli": "4.0.549",
+    "@remotion/fonts": "4.0.549",
+    "@remotion/renderer": "4.0.549",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.549"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.18",
+    "typescript": "5.9.3"
+  }
+}

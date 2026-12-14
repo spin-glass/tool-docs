@@ -7,7 +7,10 @@
 探す順: 環境変数 SLIDES_BRAND → カレントから上へ → このスクリプトから上へ（リポジトリ根の _brand.yml）。
 見つからないときは下の FALLBACK（_brand.yml と同じ値）を使う。他リポジトリ向けの書き出し:
     python brand.py --css   → :root { --brand-blue: #0b5cad; ... }
-    python brand.py --json  → {"blue": "#0b5cad", ...}
+    python brand.py --json  → {"blue": "#0b5cad", ...}（解説動画 videos/src/brand.json はこれで作る）
+    python brand.py --font  → Noto Sans JP（可変フォント）のパス。無ければ ~/.cache/tool-slides に取ってくる
+
+書体のファイルはスライド（parts.flow の D2）と解説動画（videos/public/fonts）で同じものを使う。
 """
 from __future__ import annotations
 
@@ -20,6 +23,26 @@ from pathlib import Path
 FALLBACK = {"blue": "#0b5cad", "orange": "#b35900", "orange-text": "#8a4500", "gray": "#9aa4ae", "red": "#c0392b",
             "teal": "#1f5f5b", "ink": "#1f2328", "heading": "#111418", "muted": "#57606a", "line": "#d0d7de",
             "track": "#e9ecef", "blue-pale": "#eaf1fb", "white": "#ffffff"}
+
+
+FONT_NAME = "NotoSansJP[wght].ttf"
+FONT_URL = "https://github.com/google/fonts/raw/main/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf"   # OFL
+_REPO = Path(__file__).resolve().parents[4]          # <repo>/.claude/skills/slides/scripts → <repo>
+
+
+def font_file() -> Path:
+    """Noto Sans JP（可変フォント）の保存先。SLIDES_FONT_TTF → theme/fonts → ~/.cache/tool-slides（無ければ取得）。"""
+    env = os.environ.get("SLIDES_FONT_TTF")
+    if env and Path(env).is_file():
+        return Path(env)
+    for p in (_REPO / "theme" / "fonts" / FONT_NAME, Path.home() / ".cache" / "tool-slides" / FONT_NAME):
+        if p.is_file():
+            return p
+    import urllib.request
+    dst = Path.home() / ".cache" / "tool-slides" / FONT_NAME
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    urllib.request.urlretrieve(FONT_URL, dst)
+    return dst
 
 
 def _find() -> Path | None:
@@ -61,7 +84,9 @@ def color(name: str) -> str:
 
 if __name__ == "__main__":
     pal = palette()
-    if "--css" in sys.argv:
+    if "--font" in sys.argv:
+        print(font_file())
+    elif "--css" in sys.argv:
         print(":root {\n" + "".join(f"  --brand-{k}: {v};\n" for k, v in pal.items()) + "}")
     else:
         print(json.dumps(pal, ensure_ascii=False, indent=2))
