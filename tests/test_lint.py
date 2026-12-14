@@ -593,3 +593,101 @@ class FeedbackRules2(unittest.TestCase):
                      "聴衆がこの資料ですること: 確認する", "聴衆の目的: 締めの確認の手間を減らす"):
             self.assertIn(want, text)
         self.assertNotIn("一言", text)          # 持ち帰る一言は読み手に渡さない（読み手の言い直しと比べるため）
+
+
+class Acceptance(unittest.TestCase):
+    """検収の記録（受信箱 #16 の1-5・2-4）と、作り込みを時間に合わせる pace（10）。"""
+
+    HEAD = FeedbackRules2.HEAD.format(extra="")
+
+    def deck(self, body: str, head: str | None = None) -> Path:
+        d = Path(tempfile.mkdtemp())
+        (d / "index.qmd").write_text((head or self.HEAD) + body, encoding="utf-8")
+        return d / "index.qmd"
+
+    def two(self) -> str:
+        s = FeedbackRules2.slide
+        return s(None, "結果", "- 誤りが減った") + "\n::: notes\nノート\n:::\n" + s(None, "次", "- 来月に広げる")
+
+    def test_version_ignores_notes(self):
+        path = self.deck(self.two())
+        v = [lint.slide_version(s) for s in lint.parse_deck(path).slides]
+        path.write_text(path.read_text(encoding="utf-8").replace("ノート", "直したノート"), encoding="utf-8")
+        self.assertEqual(v, [lint.slide_version(s) for s in lint.parse_deck(path).slides])
+        path.write_text(path.read_text(encoding="utf-8").replace("誤りが減った", "誤りが半分になった"), encoding="utf-8")
+        self.assertNotEqual(v[0], lint.slide_version(lint.parse_deck(path).slides[0]))
+        self.assertEqual(v[1], lint.slide_version(lint.parse_deck(path).slides[1]))
+
+    def test_replies_are_checked_against_the_current_slides(self):
+        path = self.deck(self.two())
+        deck = lint.parse_deck(path)
+        lint.write_standalone(deck)
+        warns, _ = lint.acceptance(deck)
+        self.assertTrue(any("slide-reader の返事が無い枚: 1・2" in w for w in warns))
+        self.assertTrue(any("PNG だけを見た読み手（slide-glance）の返事が無い枚: 1・2" in w for w in warns))
+        out = path.parent / "_check" / "standalone"
+        for s in deck.slides:
+            v = lint.slide_version(s)
+            (out / f"slide-{s.index:02d}.reader.md").write_text(f"枚: slide-{s.index:02d}（版 {v}）\n判定: 通じる\n", encoding="utf-8")
+            (out / f"slide-{s.index:02d}.glance.md").write_text(
+                f"枚: slide-{s.index:02d}（版 {v}）\n最初に目が行く所: 箇条\nこの枚が言っていること: 誤りが減った\n"
+                "一言との照合: 一致\n", encoding="utf-8")
+        warns, lines = lint.acceptance(deck)
+        self.assertEqual(warns, [])
+        self.assertIn("1枚目 一言「一言」／PNG だけの読み手「誤りが減った」", "\n".join(lines))
+        lint.write_standalone(deck)                                    # 書き出し直しても返事は消さない
+        self.assertEqual(lint.acceptance(deck)[0], [])
+        (out / "slide-02.reader.md").write_text("枚: slide-02（版 00000000）\n判定: 通じる\n", encoding="utf-8")
+        (out / "slide-01.glance.md").write_text((out / "slide-01.glance.md").read_text(encoding="utf-8")
+                                                .replace("一致", "食い違い（図は件数を言う）"), encoding="utf-8")
+        warns = lint.acceptance(deck)[0]
+        self.assertTrue(any("今の枚より古い（版が違う" in w and ": 2" in w for w in warns))
+        self.assertTrue(any("食い違い" in w and "1（食い違い" in w for w in warns))
+        text = lint.standalone_texts(deck)[0][1]
+        self.assertTrue(text.startswith(f"<!-- 枚: slide-01・版: {lint.slide_version(deck.slides[0])} -->"))
+
+    def test_changed_slides_against_head(self):
+        path = self.deck(self.two())
+        git = lambda *a: subprocess.run(["git", *a], cwd=path.parent, check=True, capture_output=True)
+        git("init", "-q")
+        git("add", ".")
+        git("-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-qm", "x")
+        self.assertEqual(lint.changed_slides(lint.parse_deck(path)), [])
+        path.write_text(path.read_text(encoding="utf-8").replace("来月に広げる", "再来月に広げる"), encoding="utf-8")
+        self.assertEqual(lint.changed_slides(lint.parse_deck(path)), [3])      # 表紙が1枚目なので2枚目は slide-03.png
+
+    def test_quick_pace_stops_only_on_a_few_blocks(self):
+        lint_py = str(ROOT / ".claude/skills/slides/scripts/lint_slides.py")
+        over = self.two() + FeedbackRules2.slide(None, "三枚目", "- 予算を超えた枚")    # budget 2 を超える（block）
+        path = self.deck(over)
+        run = lambda *a: subprocess.run([sys.executable, lint_py, *a, str(path)], capture_output=True, text=True).returncode
+        self.assertEqual(run(), 2)
+        self.assertEqual(run("--quick"), 0)
+        path.write_text(path.read_text(encoding="utf-8").replace("<!-- status: approved -->",
+                                                                  "<!-- status: approved -->\n<!-- pace: quick -->"), encoding="utf-8")
+        self.assertEqual(run(), 0)
+        self.assertEqual(run("--full"), 2)
+        path.write_text(path.read_text(encoding="utf-8").replace("予算を超えた枚", "TODO"), encoding="utf-8")
+        self.assertEqual(run(), 2)                                                   # placeholder は急ぎでも止める
+        bad = self.deck(self.two(), head=self.HEAD.replace("<!-- status: approved -->", "<!-- status: approved -->\n<!-- pace: soon -->"))
+        self.assertIn("gate-pace", [i.rule for i in lint.check_deck(lint.parse_deck(bad), NG)])
+
+    def test_stop_hook_follows_the_pace(self):
+        import json
+        import uuid
+        root = Path(tempfile.mkdtemp())
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        d = root / "decks" / "x"
+        d.mkdir(parents=True)
+        over = self.two() + FeedbackRules2.slide(None, "三枚目", "- 予算を超えた枚")
+        quick = self.HEAD.replace("<!-- status: approved -->", "<!-- status: approved -->\n<!-- pace: quick -->")
+        lint_py = str(ROOT / ".claude/skills/slides/scripts/lint_slides.py")
+
+        def hook(text: str) -> str:
+            (d / "index.qmd").write_text(text, encoding="utf-8")
+            data = json.dumps({"cwd": str(root), "session_id": uuid.uuid4().hex})
+            return subprocess.run([sys.executable, lint_py, "--hook"], input=data, capture_output=True, text=True).stdout
+
+        self.assertIn('"decision": "block"', hook(self.HEAD + over))
+        self.assertEqual(hook(quick + over), "")                                   # 急ぎでは budget で止めない
+        self.assertIn("placeholder", hook(quick + over.replace("予算を超えた枚", "TODO")))

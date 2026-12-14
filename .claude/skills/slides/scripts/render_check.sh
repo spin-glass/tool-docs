@@ -176,7 +176,9 @@ if git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     (git -C "$REPO" fetch --quiet origin main >/dev/null 2>&1 &) || true
   fi
 fi
-if [[ -z "$ONLY" ]]; then rm -rf "$OUT"; fi   # --only は既にある PNG を残す（撮り直すのは指定した枚だけ）
+# 前回の PNG を消す（枚が減ったときに古い枚が残らないように）。--only は既にある PNG を残す（撮り直すのは指定した枚だけ）。
+# _check/standalone/ の検収の記録（slide-reader・slide-glance の返事）は消さない（古い返事は lint_slides.py --accept が版で見分ける）
+if [[ -z "$ONLY" && -d "$OUT" ]]; then find "$OUT" -maxdepth 1 -name 'slide-*.png' -delete; fi
 mkdir -p "$OUT"
 if [[ -s "$NEW" ]]; then cp "$NEW" "$REPORT"; elif [[ -n "$PREV" ]]; then printf '%s\n' "$PREV" > "$REPORT"; fi
 # スライド数 = タイトルスライド + 各 section.slide（縦スタックは使わない前提）

@@ -27,6 +27,7 @@
 | 主張の表（デッキのフォルダに `claims.csv` があるとき） | `<!-- claims: C1 -->` の id が表にある | 無い id、未決の主張を未決と示さない枚。表の `path`・`rev`・`quote` で出典と照合し、quote が今の出典に無い（quote-not-found）・rev より後に出典が変わった（source-changed）・path があって quote が無い |
 | `claims: required`（デッキの YAML か、上の `_quarto.yml`・`_metadata.yml` の `metadata:`。デッキのフォルダに `claims.csv` があれば宣言が無くても同じ） | 本編の各枚に `<!-- claims: … -->` | claims の無い本編の枚（見出しだけの表紙・区切りは除く）、`claims.csv` が無い |
 | `density`（デッキの YAML） | 書かない（発表のデッキ）か `document` | `document` 以外の値 |
+| `pace`（`<!-- pace: quick -->`） | 書かない（careful）か `quick`（急ぎ） | `quick`・`careful` 以外の値（gate-pace）。`quick` では lint の終了コードと Stop hook が止めるのを placeholder・image-missing・banned-word だけにする（ほかの block は出るが止めない） |
 | `motion`（デッキの YAML） | 書かない・`true`（動きあり、既定）か `false`（動きなし。最終状態で出し、段階送りもしない） | `true`・`false` 以外の値（`off`・`no` は Quarto では文字列になり、動きが止まらない） |
 
 ### 文書型の密度（`density: document`）

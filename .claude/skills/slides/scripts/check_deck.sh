@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
 # デッキの検査を1回で回す: （prepare.py）→ lint → 描画と全枚のスクショ（render_check.sh）。
-# 使い方: check_deck.sh <deck> [--prepare] [--only N[,M...]] [--pdf]
+# 使い方: check_deck.sh <deck> [--prepare] [--only N[,M...]] [--pdf] [--quick | --full]
 #   <deck>     index.qmd を含むフォルダ、または .qmd のパス
 #   --prepare  デッキのフォルダの prepare.py（一次データ → data/*.csv の集計）を先に走らせる。
 #              一次データが変わったときだけ付ける。qmd は data/ を読むだけにしておく
 #   --only/--pdf は render_check.sh にそのまま渡す
-# lint に block があれば描画しない（修正してから回す）。終わったら _check/slide-*.png を全枚 Read で見る。
+#   --quick    急ぎ（デッキの頭の <!-- pace: quick --> と同じ。書いてあれば付けなくてよい）: lint が止めるのは
+#              placeholder・image-missing・banned-word だけ、描くのは git の HEAD から変わった枚だけ、検収の記録は見ない。
+#              省いた検査を最後に出すので、報告に写す
+#   --full     pace: quick のデッキでも、全部の検査と全枚の描画をする（急ぎが終わったら回す）
+# lint に block があれば描画しない（修正してから回す）。描画のあと、検収の記録（slide-reader の返事・PNG だけを見た
+# 読み手の返事。_check/standalone/）を今の枚と比べる。終わったら _check/slide-*.png を全枚 Read で見る。
 set -euo pipefail
 
 HERE="$(cd -P "$(dirname "$0")" && pwd)"
 REPO="$(cd -P "$HERE/../../../.." && pwd)"   # <repo>/.claude/skills/slides/scripts の4つ上
-USAGE="usage: check_deck.sh <deck> [--prepare] [--only N[,M...]] [--pdf]"
+USAGE="usage: check_deck.sh <deck> [--prepare] [--only N[,M...]] [--pdf] [--quick | --full]"
 PREPARE=0
+PACE=""   # quick / full（空ならデッキの <!-- pace: --> に従う）
 PASS=()   # render_check.sh に渡す引数
 TARGET=""
 while (($#)); do
@@ -19,6 +25,8 @@ while (($#)); do
     --prepare) PREPARE=1 ;;
     --only) PASS+=(--only "${2:?--only には枚の番号を渡す（例 --only 5,13）}"); shift ;;
     --only=*|--pdf) PASS+=("$1") ;;
+    --quick) PACE=quick ;;
+    --full) PACE=full ;;
     -*) echo "知らないオプション: $1"$'\n'"$USAGE" >&2; exit 1 ;;
     *) [[ -z "$TARGET" ]] || { echo "デッキは1つだけ渡す: $TARGET と $1"$'\n'"$USAGE" >&2; exit 1; }
        TARGET="$1" ;;
@@ -36,6 +44,7 @@ fi
 [[ -f "$QMD" ]] || { echo "not found: $QMD" >&2; exit 1; }
 DECK_DIR="$(cd "$(dirname "$QMD")" && pwd)"
 T0=$SECONDS
+if [[ -z "$PACE" ]] && grep -qE '<!--[[:space:]]*pace[[:space:]]*:[[:space:]]*quick[[:space:]]*-->' "$QMD"; then PACE=quick; fi
 
 if [[ "$PREPARE" == 1 ]]; then
   [[ -f "$DECK_DIR/prepare.py" ]] || { echo "--prepare: $DECK_DIR/prepare.py が無い" >&2; exit 1; }
@@ -63,7 +72,9 @@ fi
 
 echo "== lint"
 set +e
-python3 "$HERE/lint_slides.py" "$QMD"
+LINT_PACE=()
+if [[ "$PACE" == quick ]]; then LINT_PACE=(--quick); elif [[ "$PACE" == full ]]; then LINT_PACE=(--full); fi
+python3 "$HERE/lint_slides.py" ${LINT_PACE[@]+"${LINT_PACE[@]}"} "$QMD"
 LINT=$?
 set -e
 if [[ "$LINT" != 0 ]]; then
@@ -71,6 +82,25 @@ if [[ "$LINT" != 0 ]]; then
   exit "$LINT"
 fi
 
+if [[ "$PACE" == quick ]]; then
+  ONLY_GIVEN=0
+  for a in ${PASS[@]+"${PASS[@]}"}; do [[ "$a" == --only* || "$a" == --pdf ]] && ONLY_GIVEN=1; done
+  DRAWN="全枚"
+  if [[ "$ONLY_GIVEN" == 0 ]]; then
+    CHANGED="$(python3 "$HERE/lint_slides.py" --changed "$QMD" 2>/dev/null || true)"
+    if [[ -n "$CHANGED" ]]; then PASS+=(--only "$CHANGED"); DRAWN="変わった枚（${CHANGED}）"; fi
+  fi
+  echo "== render_check（pace: quick。描くのは${DRAWN}）"
+  "$HERE/render_check.sh" "$QMD" ${PASS[@]+"${PASS[@]}"}
+  echo "== 完了（$((SECONDS - T0))秒）。描いた PNG を Read で見る"
+  SKIPPED="quick で止めなかった lint の block、slide-reader の読み直し、PNG だけを見せた一言、doc-reviewer"
+  if [[ "$DRAWN" != 全枚 ]]; then SKIPPED="${SKIPPED}、変わっていない枚の描画"; fi
+  echo "省いた検査（報告に書く）: ${SKIPPED}。急ぎが終わったら check_deck.sh --full で回す"
+  exit 0
+fi
+
 echo "== render_check"
 "$HERE/render_check.sh" "$QMD" ${PASS[@]+"${PASS[@]}"}
+echo "== 検収の記録"
+python3 "$HERE/lint_slides.py" --accept "$QMD"
 echo "== 完了（$((SECONDS - T0))秒）。_check/slide-*.png を全枚 Read で見る"
