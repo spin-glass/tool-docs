@@ -3,7 +3,9 @@
 # 出力: <deck>/_check/slide-NN.png（Read で全枚を目視する）
 # 使い方: render_check.sh <deck> [--pdf] [--only N[,M...]]   （index.qmd を含むフォルダ、または .qmd のパス）
 #   --pdf: 検収した PNG を1枚1ページにまとめた PDF を <deck>/<フォルダ名>.pdf に書く。文字は選択できないが、
-#          画面と同じ見た目になる（?print-pdf は縦長の枚を2ページに分け、ページ数がずれる）
+#          画面と同じ見た目になる（?print-pdf は縦長の枚を2ページに分け、ページ数がずれる）。
+#          縦にスクロールする枚（.scrollable で 720px を超える枚）は、全体を撮った slide-NN.full.png をその枚のページにする
+#          （その頁だけ縦に長い。全枚の撮影のたびに slide-NN.full.png も作るので、目視でも下まで見る）
 #   --only: スクショを撮る枚を絞る（例 --only 5 や --only 5,13。1 から数える）。1枚につき Chrome を1つ起動するので、
 #          直した枚だけを見たいときの待ち時間が減る。既にある PNG は消さずに、指定した枚だけ撮り直す。
 #          下端のはみ出しの計測は1回の Chrome で全枚ぶん行うため、絞っても結果は変わらない。
@@ -267,7 +269,10 @@ window.addEventListener('load', function () {
         flowFont = flowFont ? Math.min(flowFont, px) : px;
       });
       Object.keys(hits).forEach(function (k) { hits[k] = Math.round(hits[k]); });
-      out.push({n: i + 1, bottom: Math.round(bottom), height: H, overlaps: hits, imgs: imgs, flowFont: Math.round(flowFont)});
+      // 縦にスクロールする枚（.scrollable）の中身の高さ。720px を超える枚は、全体を別に撮る（slide-NN.full.png）
+      var scroll = s.classList.contains('scrollable') ? s.scrollHeight : 0;
+      out.push({n: i + 1, bottom: Math.round(bottom), height: H, overlaps: hits, imgs: imgs, flowFont: Math.round(flowFont),
+                scroll: scroll});
     });
     document.body.setAttribute('data-layout', JSON.stringify(out));
   }
@@ -287,9 +292,13 @@ m = re.search(r"data-layout=\"([^\"]*)\"", sys.stdin.read())
 if not m:
     print("（下端のはみ出しは測れなかった。スクショで確認する）")
     sys.exit(0)
+rows = json.loads(html.unescape(m.group(1)))
+open(sys.argv[1], "w", encoding="utf-8").write(json.dumps(rows))
 bad = 0
-for r in json.loads(html.unescape(m.group(1))):
+for r in rows:
     num, ff = r["n"], r.get("flowFont", 0)
+    if r.get("scroll", 0) > r["height"]:
+        continue      # 縦にスクロールする枚は下端を越えるのが前提。全体は slide-NN.full.png で見る
     if 0 < ff < 20:
         print(f"WARNING スライド{num}: 図（parts.flow）の文字が約{ff}px と小さい（本文の部品は22〜28px）。"
               "横に並ぶ箱を減らすか、先頭に direction: down を書いて縦に並べる")
@@ -313,8 +322,73 @@ for r in json.loads(html.unescape(m.group(1))):
     num = r["n"]
     print(f"WARNING スライド{num}: 本文が{where}。{fix}")
 print(f"本文の溢れ・帯との重なり: {bad} 枚")
-'
+' "$OUT/layout.json"
 rm -f "$LAYOUT_HTML"
+
+# 縦にスクロールする枚（.scrollable で中身が 720px を超える枚）は、reveal.js の高さを中身に合わせた写しで、全体を
+# slide-NN.full.png に撮る（--pdf はこれをその枚のページにする。1280x720 の PNG では下が切れる）
+TALL_ROWS="$("$PY" - "$OUT/layout.json" "$ONLY" <<'PYEOF'
+import json, sys
+try:
+    rows = json.load(open(sys.argv[1], encoding="utf-8"))
+except Exception:
+    sys.exit(0)
+only = {int(x) for x in sys.argv[2].split(",") if x}
+for r in rows:
+    if r.get("scroll", 0) > r["height"] + 8 and (not only or r["n"] in only):
+        print(r["n"], r["scroll"])
+PYEOF
+)"
+if [[ -z "$ONLY" ]]; then   # --only のときは、撮り直す枚の分だけ消す（ほかの枚の全体の PNG は前のまま）
+  find "$OUT" -maxdepth 1 -name 'slide-*.full.png' -delete 2>/dev/null || true
+else
+  IFS=, read -r -a nums <<< "$ONLY"
+  for x in "${nums[@]}"; do rm -f "$OUT/slide-$(printf %02d "$x").full.png"; done
+fi
+if [[ -n "$TALL_ROWS" ]]; then
+  TALL_HTML="${HTML%.html}.__tall.html"
+  "$PY" - "$HTML" "$TALL_HTML" <<'PYEOF'
+import sys
+src, dst = sys.argv[1], sys.argv[2]
+html = open(src, encoding="utf-8").read()
+head = "<script>window.SLIDES_STATIC = true;</script>"
+# reveal.js の高さを ?tall=H に合わせる。.scrollable の枚は枚の高さいっぱいに中身を出す（スクロールさせない）
+tail = """<style>.reveal .slides section.scrollable { overflow-y: visible !important; }</style>
+<script>
+(function () {
+  var h = parseInt(new URLSearchParams(location.search).get('tall') || '0', 10);
+  if (!h) return;
+  function go() { Reveal.configure({ height: h }); Reveal.layout(); }
+  if (window.Reveal && Reveal.isReady()) { go(); } else { window.addEventListener('load', function () { Reveal.on('ready', go); if (Reveal.isReady()) go(); }); }
+})();
+</script>"""
+i = html.find("<head>")
+html = html[:i + 6] + head + html[i + 6:] if i >= 0 else head + html
+j = html.rfind("</body>")
+open(dst, "w", encoding="utf-8").write(html[:j] + tail + html[j:] if j >= 0 else html + tail)
+PYEOF
+  MARGIN="$(grep -oE 'margin":[[:space:]]*[0-9.]+' "$HTML" | head -1 | grep -oE '[0-9.]+$' || true)"
+  while read -r n h; do
+    [[ -n "$n" ]] || continue
+    # 窓の高さを中身の高さにすると、reveal.js の縮み方が幅で決まり、ほかの枚と同じ文字の大きさになる。上下の余白は
+    # 窓の高さに比例して広がるので、上の余白をほかの枚（720px の窓）と同じにそろえて切る
+    win=$((h + 2))
+    FULL="$OUT/slide-$(printf %02d "$n").full.png"
+    "$CHROME" --headless=new --disable-gpu --hide-scrollbars --window-size=1280,"$win" \
+      --run-all-compositor-stages-before-draw --virtual-time-budget=8000 \
+      --screenshot="$FULL" "file://$TALL_HTML?tall=$h#/$((n - 1))" >/dev/null 2>&1
+    "$PY" - "$FULL" "$h" "$win" "${MARGIN:-0.06}" <<'PYEOF'
+import sys
+from PIL import Image
+path, h, win, m = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4])
+cut = max(0, round((win - h * (1 - m)) / 2 - 360 * m))
+im = Image.open(path)
+im.crop((0, cut, im.width, im.height)).save(path)
+PYEOF
+    echo "縦に長い枚: スライド${n}（中身 ${h}px）の全体を slide-$(printf %02d "$n").full.png に撮った。目視でも下まで見る"
+  done <<< "$TALL_ROWS"
+  rm -f "$TALL_HTML"
+fi
 
 # 画像を並べた図（imgfig）の、スライド上での1枚の大きさの目安
 if [[ -s "$REPORT" ]]; then
@@ -353,17 +427,25 @@ fi
 
 # 検収した PNG から PDF を作る（--pdf）。画面と同じ見た目・同じ枚数になる
 if [[ "$PDF" == 1 ]]; then
-  if grep -qE '\.scrollable\b|scrollable:[[:space:]]*true' "$QMD"; then
-    echo "WARNING 縦にスクロールする枚（.scrollable）がある。この PDF は1枚を 1280x720 の1ページにまとめるので、下が切れる。枚を分けるか、全部を載せたいなら quarto の PDF 出力を使う"
+  if grep -qE '\.scrollable\b|scrollable:[[:space:]]*true' "$QMD" && [[ -z "$TALL_ROWS" ]] && [[ ! -s "$OUT/layout.json" ]]; then
+    echo "WARNING 縦にスクロールする枚（.scrollable）があるが、枚の高さを測れなかった。この PDF では下が切れる。枚を分けるか、スクショで確認する"
   fi
   PDF_OUT="$DECK_DIR/$(basename "$DECK_DIR").pdf"
   "$PY" - "$OUT" "$PDF_OUT" <<'PYEOF'
+import re
 import sys
 from pathlib import Path
 from PIL import Image
-pngs = sorted(Path(sys.argv[1]).glob("slide-*.png"))
-pages = [Image.open(p).convert("RGB") for p in pngs]
+out = Path(sys.argv[1])
+pngs = sorted(p for p in out.glob("slide-*.png") if re.fullmatch(r"slide-\d+\.png", p.name))
+# 縦に長い枚は、全体を撮った slide-NN.full.png をその枚のページにする（その頁だけ縦に長い）
+pages, tall = [], 0
+for p in pngs:
+    full = p.with_name(p.stem + ".full.png")
+    tall += full.is_file()
+    pages.append(Image.open(full if full.is_file() else p).convert("RGB"))
 pages[0].save(sys.argv[2], save_all=True, append_images=pages[1:], resolution=96)
-print(f"PDF -> {sys.argv[2]}（{len(pages)} ページ。検収した PNG をまとめたもの）")
+note = f"。縦に長い枚 {tall} 枚は全体を1ページに載せた（その頁だけ縦に長い）" if tall else ""
+print(f"PDF -> {sys.argv[2]}（{len(pages)} ページ。検収した PNG をまとめたもの{note}）")
 PYEOF
 fi
