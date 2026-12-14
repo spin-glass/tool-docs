@@ -23,7 +23,7 @@
 | 枚数（写真の図を使うデッキ） | コードの値 | 本文・箇条書き・出典行の「N枚」を手で書き、描画のコードの assert でも検算していない（タイトルは見ない） |
 | スライドの型（`<!-- type: pair -->`） | 本編の各枚に1つ（Claude Design「スライド型見本」の部品） | 知らない型、1枚に2つ以上（型が無い・型の書き方が本文に無いは warning） |
 | 確認型（`<!-- kind: confirm -->`） | 1枚＝決めたこと1つ＋確認点1つ | 確認点 `::: {.check}` が0個・2個以上・全角40字超、タイトル全角56字超（2行まで）。規約は `design-doc` スキル |
-| まだ決めていない値 `[要確認]{.tbd}` | 1枚目の「まだ決めていない点」の一覧に対応 | 一覧 `::: {.undecided}` が無いのに `.tbd` がある |
+| まだ決めていない値 `[要確認]{.tbd}` | 1枚目の「まだ決めていない点」の一覧に対応（一覧は任意） | 一覧 `::: {.undecided}` が無いのに `.tbd` がある、`<!-- undecided: none -->` のデッキに `.tbd` がある（tbd-undecided-none） |
 | 主張の表（デッキのフォルダに `claims.csv` があるとき） | `<!-- claims: C1 -->` の id が表にある | 無い id、未決の主張を未決と示さない枚。表の `path`・`rev`・`quote` で出典と照合し、quote が今の出典に無い（quote-not-found）・rev より後に出典が変わった（source-changed）・path があって quote が無い |
 | `claims: required`（デッキの YAML か、上の `_quarto.yml`・`_metadata.yml` の `metadata:`。デッキのフォルダに `claims.csv` があれば宣言が無くても同じ） | 本編の各枚に `<!-- claims: … -->` | claims の無い本編の枚（見出しだけの表紙・区切りは除く）、`claims.csv` が無い |
 | `density`（デッキの YAML） | 書かない（発表のデッキ）か `document` | `document` 以外の値 |

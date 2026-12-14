@@ -20,6 +20,9 @@
   quote    出典の該当文をそのまま写したもの。限定句（の面では・ただし・未決…）を落とさない
   terms    デックの語と原文の語の対応（「誤り=学習ラベルの誤り; 保留=確信度が低い」）。同じなら「同じ」。
            この列があれば、target が deck / both の行の空欄を warning にする（設計書に無い語の発明を表で止める）
+  baseline 比べる相手。改善・増減を言う主張（「減った」「短縮」「2倍に」など）に書く。値は「現行」（今動いている仕組み。
+           値があれば「現行（月48件）」）か、現行と比べられないなら「現行でない: 理由」。この列があれば、改善・増減を言う行
+           （未決を除く）の空欄を block にする（baseline-missing）。列が無い表では、改善・増減を言う行を warning で知らせる
 
 出典と照合する検査（path があるとき）:
   block   quote-not-found     空白・* ・` を除いて比べても、quote が今の path に無い
@@ -56,6 +59,17 @@ ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 SOURCE_COLUMNS = ["path", "rev", "quote"]      # 任意の列
 TERMS_RE = re.compile(r"^\s*(同じ|[^=;]+=[^=;]+(?:\s*;\s*[^=;]+=[^=;]+)*)\s*;?\s*$")
 QUOTE_REQUIRED = ("事実", "方針", "想定", "参考値", "決定")
+# 改善・増減を言う主張（比べる相手 baseline を求める）。「増えたとき」「上がれば」のような条件は除く
+IMPROVE_RE = re.compile(r"(改善|向上|短縮|削減|半減|減(?:る|った|らす|らせる|らした)|増え(?:る|た)|増や(?:す|した)|下が(?:る|った)|"
+                        r"上が(?:る|った)|良くな(?:る|った)|速くな(?:る|った)|早くな(?:る|った)|\d+(?:\.\d+)?倍に)(?!とき|場合|ら|れば|ほど)")
+# 額（費用・工数の見込み）。想定の額は1つの値でなく、ふだんの場合と最も高い場合を並べる
+AMOUNT_RE = re.compile(r"\d[\d,]*(?:\.\d+)?\s*(?:億|万|千)?\s*(?:円|ドル|USD|人月|人日)|[$¥]\s*\d")
+RANGE_RE = re.compile(r"[〜～]|から|最大|最も高い|上限|ふだん|通常|平均|最小|幅|範囲|高い場合|低い場合|\d\s*-\s*\d")
+
+
+def improves(r: dict[str, str]) -> bool:
+    """改善・増減を言う主張か（未決は除く）。"""
+    return r.get("status") != "未決" and r.get("target") != "none" and bool(IMPROVE_RE.search(r.get("claim", "")))
 # 出典の文の射程を決める限定の語。claim に写すときに最初に落ちる（「処理能力の面では足りる」→「足りる」）
 QUALIFIERS = [(w, re.compile(p)) for w, p in (
     ("の面では", r"の面では"), ("限り", r"限り"), ("ただし", r"ただし|但し"), ("場合", r"場合"), ("前提", r"前提"),
@@ -154,6 +168,11 @@ def validate(rows: list[dict[str, str]], base: Path | None = None) -> list[str]:
             errors.append(f"{where}: {r['status']} には evidence（測定・決めた人と日付）が要る")
         if r["status"] not in ("提案", "未決", "決定") and not (r["doc"] and r["section"]):
             errors.append(f"{where}: 原文の doc と section を書く（原文に無い主張なら status を 提案 か 未決 に）")
+    if "baseline" in cols:
+        for n, r in enumerate(rows, 2):
+            if improves(r) and not r.get("baseline"):
+                errors.append(f"{n}行目 {r['id']}: baseline-missing: 改善・増減を言う主張（「{IMPROVE_RE.search(r['claim']).group(0)}」）に、"
+                              "比べる相手が無い。baseline に「現行」（今動いている仕組みの値）か「現行でない: 理由」を書く")
     if base is not None and "path" in cols:
         errors += source_checks(rows, base)[0]
     return errors
@@ -171,6 +190,15 @@ def warnings(rows: list[dict[str, str]], base: Path | None = None) -> list[str]:
                            "原文に無い略語・呼び名をデックで作らない（職場で使わない言い方を普通の言い方に直すのはよい）")
             elif not TERMS_RE.match(t):
                 out.append(f"{n}行目 {r.get('id')}: terms は「デックの語=原文の語」を ; で区切る（同じなら「同じ」）: {t!r}")
+        if improves(r) and "baseline" not in r:
+            out.append(f"{n}行目 {r.get('id')}: 改善・増減を言う主張に比べる相手が無い（表に baseline の列が無い）。baseline の列を足し、"
+                       "「現行」か「現行でない: 理由」を書く（採らなかった手法や試作と比べない）")
+        elif r.get("baseline") and "現行" not in r["baseline"]:
+            out.append(f"{n}行目 {r.get('id')}: baseline が現行でない（{r['baseline'][:20]}）。現行と比べられない理由を「現行でない: 理由」で書く")
+        if r.get("status") == "想定" and AMOUNT_RE.search(r.get("claim", "")) and not RANGE_RE.search(r.get("claim", "")) \
+                and len(AMOUNT_RE.findall(r.get("claim", ""))) < 2:
+            out.append(f"{n}行目 {r.get('id')}: amount-single: 見込みの額が1つの値だけ。ふだんの場合と最も高い場合を並べる"
+                       "（「月3万円（ふだん）〜8万円（最も高い月）」）")
         if r.get("status") in ("未決", "提案") and not r.get("owner"):
             out.append(f"{n}行目 {r.get('id')}: {r.get('status')} に決める担当（owner）が無い。原文に無ければ「原文に無い」と書く（仮の担当は note に「仮: 総務課長」と書き、報告で確認する）")
     return out
