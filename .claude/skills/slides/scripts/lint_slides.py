@@ -110,7 +110,7 @@ DIV_CLOSE_RE = re.compile(r"^\s*(:{3,})\s*$")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 HR_RE = re.compile(r"^\s*(-{3,}|\*{3,}|_{3,})\s*$")
 BULLET_RE = re.compile(r"^\s*([-*+]|\d+[.)])\s+\S")
-META_RE = re.compile(r"<!--\s*(audience-knows|audience-cares|audience-does|audience|purpose|action|minutes|budget|status|decided-by|kind|asks|terms|pace)"
+META_RE = re.compile(r"<!--\s*(audience-knows|audience-cares|audience-does|audience|purpose|action|minutes|budget|status|decided-by|kind|asks|terms|pace|undecided)"
                      r"\s*:\s*(.*?)\s*-->")
 IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)[^)]*\)")
 PLOT_RE = re.compile(r"\b(plt|imgfig|figs|archfig|sns|px|go|alt|motion|parts)\.\w|\.plot\(|\.savefig\(")
@@ -1132,6 +1132,16 @@ def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | Non
                                 "motion: false のデッキでは段階送り（fragment・data-ig-step・並び替え・incremental）をせず、最初から全部"
                                 "（並び替えは後の順）で出る。クリックで出す前提の本文・ノートを、全部が見えている枚として読み直す"))
     has_undecided = any(s.undecided for s in deck.slides)
+    # まだ決めていない点を載せないと決めたデッキ（<!-- undecided: none -->）。確認型の「まだ決めていない点」の一覧は任意で、
+    # 読み手には「相手に決めてほしい点」に見えることがある（受信箱 #16 の3・7）
+    undecided_none = deck.meta.get("undecided", (0, ""))[1].strip() == "none"
+    if "undecided" in deck.meta and not undecided_none:
+        issues.append(Issue("block", deck.meta["undecided"][0], None, "gate-undecided",
+                            f"undecided は none（まだ決めていない点を載せない）だけ: {deck.meta['undecided'][1]!r}"))
+    if undecided_none and has_undecided:
+        first = next(s for s in deck.slides if s.undecided)
+        issues.append(Issue("warning", first.line, first, "undecided-conflict",
+                            "`<!-- undecided: none -->` なのに `::: {.undecided}` の一覧がある。載せるなら none を外す"))
     asks_ok = bool(ASKS_OK_RE.search(deck.meta.get("asks", (0, ""))[1]))
     allowed_terms = {t.split("＝")[0].split("=")[0].strip().replace(" ", "")
                      for t in re.split(r"[、,]", deck.meta.get("terms", (0, ""))[1]) if t.strip()}
@@ -1227,6 +1237,11 @@ def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | Non
         tbd_lines = [ln for ln, t in texts if TBD_RE.search(t)]
         for ln, t in texts:
             if TBD_RE.search(t):
+                if undecided_none:
+                    issues.append(Issue("block", ln, s, "tbd-undecided-none",
+                                        "まだ決めていない点を載せないと決めたデッキ（`<!-- undecided: none -->`）に `[…]{.tbd}` がある。"
+                                        "値が決まってから書くか、この枚から外す（載せるなら none を外し、1枚目に一覧を置く）"))
+                    continue
                 if not has_undecided:
                     issues.append(Issue("block", ln, s, "tbd-without-list",
                                         "まだ決めていない値 `[…]{.tbd}` を置くなら、1枚目に `::: {.undecided}` で"

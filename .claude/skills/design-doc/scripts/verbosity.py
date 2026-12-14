@@ -24,6 +24,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent / "slides" / "scripts"))
+import lint_slides  # noqa: E402
 from lint_slides import WORDING_HINT, load_ng_words, strip_md, zen_len  # noqa: E402
 
 NG_FILES = (HERE.parent.parent / "slides" / "references" / "ng_words.md", HERE.parent / "references" / "ng_doc.md")
@@ -138,11 +139,24 @@ class Metrics:
 
 
 def load_ng() -> dict[str, list[re.Pattern]]:
+    """スキルの辞書（slides の ng_words.md と ng_doc.md）に、利用者ごとの辞書（slides の lint と同じ
+    ~/.config/tool-slides/ng_words.md。環境変数 TOOL_SLIDES_NG_WORDS で替えられる）を足す。`ng:banned` は block。"""
     ng: dict[str, list[re.Pattern]] = {}
-    for f in NG_FILES:
+    for f in (*NG_FILES, lint_slides.USER_NG_FILE):
         for cls, pats in load_ng_words(f).items():
             ng.setdefault(cls, []).extend(pats)
     return ng
+
+
+# 額（費用・工数の見込み）。見込みの額は1つの値でなく、ふだんの場合と最も高い場合を並べる（受信箱 #16 の11）
+AMOUNT_RE = re.compile(r"\d[\d,]*(?:\.\d+)?\s*(?:億|万|千)?\s*(?:円|ドル|USD|人月|人日)|[$¥]\s*\d")
+ESTIMATE_RE = re.compile(r"見込|見積|想定|予算|費用|コスト|月額|年額|工数")
+RANGE_RE = re.compile(r"[〜～]|から|最大|最も高い|上限|ふだん|通常|平均|最小|幅|範囲|高い場合|低い場合|\d\s*-\s*\d")
+
+
+def banned_hits(text: str, ng: dict[str, list[re.Pattern]]) -> list[str]:
+    t = QUOTE_RE.sub("", text)
+    return [m.group(0) for p in ng.get("banned", []) for m in [p.search(t)] if m]
 
 
 def units(lines: list[str]) -> list[Unit]:
@@ -328,8 +342,26 @@ def analyze(path: Path, ng: dict[str, list[re.Pattern]] | None = None, siblings:
     section_chars: Counter = Counter()
     section_line: dict[str, int] = {}
 
+    # 利用者が使わないと決めた語（利用者ごとの辞書の ng:banned）。本文・表のセル・見出しのどこでも block
+    fence = None
+    for i, raw in enumerate(lines, 1):
+        s = raw.strip()
+        m = re.match(r"^(`{3,}|~{3,})", s)
+        if m:
+            fence = None if fence and s.startswith(fence) else (fence or m.group(1))
+            continue
+        if fence is None and s.startswith("#"):
+            for w in banned_hits(strip_md(s.lstrip("#")), ng):
+                findings.append(Finding("block", i, "banned-word", f"使わないと決めた語 `{w}`（利用者の辞書 {lint_slides.USER_NG_FILE}）。別の語で言う"))
+
     for u in us:
         n = zen_len(u.text)
+        for w in banned_hits(u.text, ng):
+            findings.append(Finding("block", u.line, "banned-word", f"使わないと決めた語 `{w}`（利用者の辞書 {lint_slides.USER_NG_FILE}）。別の語で言う"))
+        if ESTIMATE_RE.search(u.text) and len(AMOUNT_RE.findall(u.text)) == 1 and not RANGE_RE.search(u.text):
+            findings.append(Finding("warning", u.line, "amount-single",
+                                    f"見込みの額が1つの値だけ（{AMOUNT_RE.search(u.text).group(0)}）。ふだんの場合と最も高い場合を並べる"
+                                    "（「月3万円（ふだん）〜8万円（最も高い月）」）。一度示した額を変えるなら、変える理由を先に書く"))
         metrics.chars += n
         section_chars[u.section] += n
         section_line.setdefault(u.section, u.line)
@@ -397,6 +429,8 @@ def analyze(path: Path, ng: dict[str, list[re.Pattern]] | None = None, siblings:
     seen_cell: dict[str, int] = {}
     for ln, cell in table_cells(lines):
         text = strip_md(cell)
+        for w in banned_hits(text, ng):
+            findings.append(Finding("block", ln, "banned-word", f"使わないと決めた語 `{w}`（利用者の辞書 {lint_slides.USER_NG_FILE}）。別の語で言う"))
         hits = filler_hits(text, ng)
         metrics.filler += len(hits)
         metrics.fillers.update(w for _, w in hits)

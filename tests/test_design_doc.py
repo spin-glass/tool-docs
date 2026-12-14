@@ -4,6 +4,9 @@
 """
 import sys
 import tempfile
+import os  # noqa: E402
+# 利用者ごとの辞書（~/.config/tool-slides/ng_words.md）を読まない。手元の設定で結果を変えない（子のプロセスにも効く）
+os.environ["TOOL_SLIDES_NG_WORDS"] = os.path.join(tempfile.gettempdir(), "tool-slides-tests-no-user-ng.md")
 import unittest
 from pathlib import Path
 
@@ -484,3 +487,66 @@ class Figures(TempDoc):
         self.assertIn('"themeCSS": ".edgeLabel rect{opacity:1}"', check_doc.MERMAID_INIT)
         self.assertTrue(check_doc.MERMAID_INIT.startswith('%%{init: {"theme": "base", "fontFamily"'))
         self.assertEqual(check_doc.MERMAID_CLASSES_TEXT.count("classDef "), 5)
+
+
+class FeedbackDesignDoc(TempDoc):
+    """受信箱 #16 の残り: 比べる相手（baseline）、まだ決めていない点を載せない確認型、見込みの額、利用者ごとの辞書。"""
+
+    HEAD = "id,doc,section,claim,status,evidence,owner,target,note"
+
+    def rows(self, text: str) -> list[dict]:
+        (self.dir / "claims.csv").write_text(text, encoding="utf-8")
+        return claims.load(self.dir / "claims.csv")
+
+    def test_baseline_column(self):
+        line = "C1,設計,§1,読み誤りが月48件から30件に減った,事実,測定 2030-04,,both,"
+        rows = self.rows(f"{self.HEAD},baseline\n{line},\n")
+        self.assertTrue(any("baseline-missing" in e for e in claims.validate(rows)))
+        rows = self.rows(f"{self.HEAD},baseline\n{line},現行（月48件）\n")
+        self.assertEqual(claims.validate(rows), [])
+        self.assertEqual(claims.warnings(rows), [])
+        rows = self.rows(f"{self.HEAD},baseline\n{line},試作\n")
+        self.assertTrue(any("baseline が現行でない" in w for w in claims.warnings(rows)))
+        rows = self.rows(f"{self.HEAD}\n{line}\n")                         # 列の無い表は warning だけ（既存の表を止めない）
+        self.assertEqual(claims.validate(rows), [])
+        self.assertTrue(any("比べる相手が無い" in w for w in claims.warnings(rows)))
+        cond = f"{self.HEAD},baseline\nC1,設計,§1,読み誤りが増えたときは閾値を見直す,方針,,,both,,\n"
+        self.assertEqual(claims.validate(self.rows(cond)), [])               # 条件（増えたとき）は改善の主張でない
+
+    def test_estimate_amounts_need_a_range(self):
+        rows = self.rows(f"{self.HEAD}\nC1,設計,§1,運用の費用は月3万円,想定,,,both,\n")
+        self.assertTrue(any("amount-single" in w for w in claims.warnings(rows)))
+        rows = self.rows(f"{self.HEAD}\nC1,設計,§1,運用の費用は月3万円（ふだん）〜8万円（最も高い月）,想定,,,both,\n")
+        self.assertFalse(any("amount-single" in w for w in claims.warnings(rows)))
+        path = self.doc("# 設計\n\n## 1. 費用\n\n運用の費用の見込みは月3万円とする。\n\n## 2. 範囲\n\n対象は請求書の入力だけ。\n")
+        self.assertEqual(len(self.messages(path, "amount-single")), 1)
+        path = self.doc("# 設計\n\n## 1. 費用\n\n運用の費用の見込みは月3万円（ふだん）から8万円（最も高い月）とする。\n")
+        self.assertEqual(self.messages(path, "amount-single"), [])
+
+    def test_check_doc_reads_the_user_dictionary(self):
+        user = self.dir / "ng_words.md"
+        user.write_text("```ng:banned\n使わない語\n```\n", encoding="utf-8")
+        old = lint.USER_NG_FILE
+        lint.USER_NG_FILE = user
+        try:
+            path = self.doc("# 設計\n\n## 1. 使わない語の章\n\n| 項目 | 値 |\n|---|---|\n| 使わない語 | 1 |\n\n本文にも使わない語がある。\n")
+            found = [(i.severity, i.line) for i in check_doc.check_document(path) if i.rule == "banned-word"]
+        finally:
+            lint.USER_NG_FILE = old
+        self.assertEqual(sorted(found), [("block", 3), ("block", 7), ("block", 9)])
+        self.assertEqual(self.messages(path, "banned-word"), [])               # 辞書が無ければ見ない
+
+    def test_confirm_deck_may_leave_out_the_undecided_list(self):
+        src = (FIX / "confirm/index.qmd").read_text(encoding="utf-8")
+        d = Path(self.tmp.name) / "deck"
+        d.mkdir()
+        (d / "claims.csv").write_text((FIX / "confirm/claims.csv").read_text(encoding="utf-8"), encoding="utf-8")
+        text = src.replace("<!-- kind: confirm -->", "<!-- kind: confirm -->\n<!-- undecided: none -->")
+        (d / "index.qmd").write_text(text, encoding="utf-8")
+        rules = lint_rules(d / "index.qmd", "block") + lint_rules(d / "index.qmd", "warning")
+        has_tbd = "{.tbd" in src
+        self.assertEqual("tbd-undecided-none" in rules, has_tbd)
+        self.assertEqual("undecided-conflict" in rules, "{.undecided}" in src)
+        (d / "index.qmd").write_text(src.replace("<!-- kind: confirm -->", "<!-- kind: confirm -->\n<!-- undecided: some -->"),
+                                     encoding="utf-8")
+        self.assertIn("gate-undecided", lint_rules(d / "index.qmd", "block"))
