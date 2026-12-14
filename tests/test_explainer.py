@@ -15,6 +15,7 @@ os.environ["TOOL_SLIDES_NG_WORDS"] = os.path.join(tempfile.gettempdir(), "tool-s
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / ".claude/skills/explainer/scripts"
 sys.path[:0] = [str(SCRIPTS), str(ROOT / "shared")]
+import asr  # noqa: E402
 import check_script  # noqa: E402
 import scriptmd  # noqa: E402
 import textcheck  # noqa: E402
@@ -165,7 +166,50 @@ class Check(unittest.TestCase):
             self.assertEqual(out.stdout.strip(), "")
 
 
+class Acceptance(unittest.TestCase):
+    def test_scenes_are_checked_like_slides(self):
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / SAMPLE.name
+            dst.mkdir()
+            for f in ("script.md", "timeline.json"):
+                shutil.copy(SAMPLE / f, dst / f)
+            s = scriptmd.parse(dst / "script.md")
+            shots = check_script.scene_shots(s)
+            self.assertEqual([n for n, _ in shots], [f"scene-{i:02d}" for i in range(1, 6)])
+            tl = json.loads((dst / "timeline.json").read_text(encoding="utf-8"))
+            self.assertTrue(all(sec < sc["end"] for (_, sec), sc in zip(shots, tl["scenes"])))
+            check_script.write_standalone(s)
+            text = (dst / "_check/standalone/scene-02.md").read_text(encoding="utf-8")
+            self.assertIn("## 判断の順番", text)
+            self.assertIn("まずクリック率の差が有意か。", text)          # 合図の印は外す
+            self.assertNotIn("一言", text)                              # 骨子は読み手に見せない
+            warns, _ = check_script.accept(s)
+            self.assertTrue(any("slide-reader の返事が無い場面: hook・flow・rank・steps・recap" in w for w in warns))
+            png = dst / "_check/scene-01.png"
+            png.write_bytes(b"png-1")
+            u = check_script.scene_units(s)[0]
+            out = dst / "_check/standalone"
+            (out / "scene-01.reader.md").write_text(f"場面 scene-01（版 {u.version}）\n判定: 通じる\n", encoding="utf-8")
+            (out / "scene-01.glance.md").write_text(f"版 {u.glance_version}\nこの枚が言っていること: 3段で判断する\n"
+                                                    "一言との照合: 一致\n", encoding="utf-8")
+            warns, lines = check_script.accept(s)
+            self.assertFalse(any("hook" in w for w in warns))
+            self.assertIn("場面1 hook 一言「判断は3つの段で見る」／PNG だけの読み手「3段で判断する」", "\n".join(lines))
+            png.write_bytes(b"png-2")                                   # 場面の絵を直したら見せ直す
+            warns, _ = check_script.accept(s)
+            self.assertTrue(any("返事が今の場面より古い場面: hook" in w for w in warns))
+
+    def test_asr_differences(self):
+        self.assertEqual(asr.norm("有意でなければ、Aのまま。"), "有意でなければaのまま")
+        self.assertEqual(asr.diffs(asr.norm("次に粗利。"), asr.norm("次にあらり。")), ["粗利→あらり"])
+
+
 class Skill(unittest.TestCase):
+    def test_check_video_script(self):
+        sh = SCRIPTS / "check_video.sh"
+        self.assertTrue(os.access(sh, os.X_OK))
+        self.assertEqual(subprocess.run(["sh", "-n", str(sh)], capture_output=True).returncode, 0)
+
     def test_skill_points_to_shared_rules(self):
         text = (ROOT / ".claude/skills/explainer/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("shared/screen_rules.md", text)

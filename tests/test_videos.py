@@ -62,7 +62,8 @@ class Registry(unittest.TestCase):
 
     def test_generated_media_is_ignored(self):
         name = video_dirs()[0].name
-        paths = ["videos/public/x/narration.wav", "videos/node_modules", f"videos/{name}/cache/a.mp3", f"videos/{name}/out/a.mp4"]
+        paths = ["videos/public/x/narration.wav", "videos/node_modules", f"videos/{name}/cache/a.mp3", f"videos/{name}/out/a.mp4",
+                 f"videos/{name}/_check/scene-01.png"]
         out = subprocess.run(["git", "check-ignore", *paths], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(sorted(out.stdout.split()), sorted(paths), "声・mp4・node_modules は git に入れない（.gitignore）")
 

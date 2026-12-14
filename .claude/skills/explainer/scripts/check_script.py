@@ -6,6 +6,9 @@
   python3 check_script.py videos/<id>             # フォルダでも同じ
   python3 check_script.py                         # videos/*/script.md を全部（_ で始まるフォルダは見ない）
   python3 check_script.py --hook                  # Stop hook。このセッションが書き換えた台本だけを見て、block があれば止める
+  python3 check_script.py --standalone videos/<id> # 場面ごとの文を _check/standalone/scene-NN.md に（slide-reader に1場面ずつ渡す）
+                                                  # と、場面ごとに撮るコマの時刻（scene-NN=秒）を1行に出す（check_video.sh が使う）
+  python3 check_script.py --accept videos/<id>     # 検収の記録（scene-NN.reader.md・scene-NN.glance.md）を今の場面と比べる
 
 見るもの:
   前段の項目（audience・action・minutes・voice・status。shared/brief.py。スライドと同じ決まり）
@@ -20,6 +23,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from dataclasses import dataclass
@@ -31,6 +35,7 @@ SHARED = REPO / "shared"
 if not (SHARED / "textcheck.py").is_file():
     sys.exit(f"tool-slides の shared/ が見つからない: {SHARED}（スキルはコピーせず、リポジトリへのリンクで入れる）")
 sys.path[:0] = [str(HERE), str(SHARED)]
+import acceptance  # noqa: E402
 import brief  # noqa: E402
 import scriptmd  # noqa: E402
 import stophook  # noqa: E402
@@ -168,6 +173,56 @@ def check_script(script: scriptmd.Script, ng: dict, baseline: scriptmd.Script | 
     return issues
 
 
+# ---- 検収（shared/acceptance.py。スライドの1枚と同じ照合を、1場面ずつ） --------------------------
+def check_dir(script: scriptmd.Script) -> Path:
+    return script.path.parent / "_check"
+
+
+def scene_text(script: scriptmd.Script, sc: scriptmd.Scene) -> str:
+    """slide-reader に渡す1場面の文：聞き手の欄と、段の名前と、話す文（骨子・合図の印・他の場面は入れない）。"""
+    f = script.front
+    head = [f"<!-- {label}: {f[key][1]} -->" for label, key in (("聴衆", "audience"), ("聴衆の目的", "purpose"),
+                                                                  ("見たあとにすること", "action")) if key in f]
+    return "\n".join([*head, "", f"## {sc.label or sc.id}", "", *(s.text for s in sc.sentences)]).rstrip() + "\n"
+
+
+def scene_version(script: scriptmd.Script, sc: scriptmd.Scene) -> str:
+    return acceptance.version(sc.id, sc.label, *(s.text for s in sc.sentences))
+
+
+def scene_shots(script: scriptmd.Script) -> list[tuple[str, float]]:
+    """場面ごとに撮るコマ：一言を言い終え、図を見せる間の終わり（timeline.json の場面の end の少し前）。"""
+    tl = json.loads((script.path.parent / "timeline.json").read_text(encoding="utf-8"))
+    ends = {s["id"]: s["end"] for s in tl.get("scenes", [])}
+    return [(f"scene-{n:02d}", round(max(0.0, ends[sc.id] - 0.05), 3)) for n, sc in enumerate(script.scenes, 1) if sc.id in ends]
+
+
+def scene_units(script: scriptmd.Script) -> list[acceptance.Unit]:
+    out = []
+    for n, sc in enumerate(script.scenes, 1):
+        stem = f"scene-{n:02d}"
+        v = scene_version(script, sc)
+        png = check_dir(script) / f"{stem}.png"
+        gv = acceptance.version(v, hashlib.sha256(png.read_bytes()).hexdigest()) if png.is_file() else None
+        out.append(acceptance.Unit(label=sc.id, title=f"場面{n} {sc.id}", stem=stem, version=v,
+                                   takeaway=sc.fields.get("一言", (0, None))[1], focus=sc.fields.get("目が行く所", (0, None))[1],
+                                   glance_version=gv))
+    return out
+
+
+def write_standalone(script: scriptmd.Script) -> list[Path]:
+    items = [(f"scene-{n:02d}", f"<!-- 場面: scene-{n:02d}・版: {scene_version(script, sc)} -->\n" + scene_text(script, sc))
+             for n, sc in enumerate(script.scenes, 1)]
+    return acceptance.write_texts(check_dir(script) / "standalone", "scene", items)
+
+
+def accept(script: scriptmd.Script) -> tuple[list[str], list[str]]:
+    warns, lines = acceptance.compare(scene_units(script), check_dir(script) / "standalone", unit="場面", stem_pattern="scene-NN")
+    versions = [f"  {u.stem}: 文の版 {u.version}・コマの版 {u.glance_version or '（_check/' + u.stem + '.png が無い）'}"
+                for u in scene_units(script)]
+    return warns, [*lines, "slide-reader には文の版、slide-glance にはコマの版を渡す:", *versions]
+
+
 def baseline_of(path: Path) -> scriptmd.Script | None:
     text = brief.head_text(path)
     return scriptmd.parse(path, text) if text is not None else None
@@ -243,9 +298,21 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("files", nargs="*", type=Path)
     ap.add_argument("--hook", action="store_true", help="Claude Code の Stop hook として動く")
+    ap.add_argument("--standalone", action="store_true", help="場面ごとの文を _check/standalone/ に書き、撮るコマの時刻を出す")
+    ap.add_argument("--accept", action="store_true", help="検収の記録を今の場面と比べる")
     args = ap.parse_args()
     if args.hook:
         return run_hook()
+    if args.standalone or args.accept:
+        for p in [resolve(p) for p in args.files]:
+            script = scriptmd.parse(p)
+            if args.standalone:
+                write_standalone(script)
+                print(" ".join(f"{stem}={sec}" for stem, sec in scene_shots(script)))
+            else:
+                warns, lines = accept(script)
+                print("\n".join([*warns, *lines]))
+        return 0
     paths = [resolve(p) for p in args.files] or all_scripts(stophook.repo_root(Path.cwd()))
     ng = textcheck.load_ng_words()
     worst = 0

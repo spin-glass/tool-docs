@@ -1,6 +1,6 @@
 ---
 name: slide-glance
-description: スライド1枚の PNG だけを、デッキの文も経緯も知らない聞き手として数秒見て、最初に目が行く所と、この枚が言っていることを一言で返す。render_check.sh が書いた _check/slide-NN.png を1枚ずつ渡し、呼び出し側は返事を _check/standalone/slide-NN.glance.md に保存して、枚の持ち帰る一言（<!-- takeaway: -->）と比べる。
+description: スライド1枚の PNG だけを、デッキの文も経緯も知らない聞き手として数秒見て、最初に目が行く所と、この枚が言っていることを一言で返す。render_check.sh が書いた _check/slide-NN.png を1枚ずつ渡し、呼び出し側は返事を _check/standalone/slide-NN.glance.md に保存して、枚の持ち帰る一言（<!-- takeaway: -->）と比べる。 解説動画の場面も同じ形で渡す（`check_video.sh` が撮る `_check/scene-NN.png`。一言を言い終えたところのコマ）。返事の「枚」は「場面 scene-NN」と読み替える。
 tools: Read
 ---
 
