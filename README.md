@@ -70,7 +70,7 @@ Devin は互換として `~/.claude/skills/` を読むので、上のリンク�
 | 検収の記録の照合 | `python3 .claude/skills/slides/scripts/lint_slides.py --accept decks/<name>/index.qmd`（返事の無い枚・古い返事・通じない枚・一言の食い違い。`check_deck.sh` が描画のあとに呼ぶ） |
 | 全枚スクショ | `.claude/skills/slides/scripts/render_check.sh decks/<name>` → `decks/<name>/_check/slide-NN.png`（`--only 5,13` で指定した枚だけ撮り直す） |
 | lint → 描画を1回で | `.claude/skills/slides/scripts/check_deck.sh decks/<name> [--prepare] [--quick｜--full]`（lint に block があれば描画しない。`--prepare` は先に `prepare.py`。`pace: quick` のデッキか `--quick` では直した枚だけを描く） |
-| PDF（画面と同じ見た目） | `.claude/skills/slides/scripts/render_check.sh decks/<name> --pdf` → `decks/<name>/<name>.pdf`（検収した PNG をまとめる） |
+| PDF（画面と同じ見た目） | `.claude/skills/slides/scripts/render_check.sh decks/<name> --pdf` → `decks/<name>/<name>.pdf`（検収した PNG をまとめる。縦にスクロールする枚は全体を撮った `slide-NN.full.png` をそのページにする） |
 | 出力 | `QUARTO_PYTHON=.venv/bin/python quarto render decks/<name>/index.qmd`（`--to revealjs` / `pptx` / `beamer`） |
 | 群ごとに画像を並べた図を作る | `.venv/bin/python .claude/skills/slides/scripts/imgfig.py groups --table table.csv --thumbs thumbs/ --by true,pred --out groups.png`（ほかに `matrix`、閾値用の `moved`） |
 | 設計書の検査（章参照・章ごとの図・Mermaid を PNG に） | `python3 .claude/skills/design-doc/scripts/check_doc.py --render decks/<name>/design/<doc>.md` → `design/_check/<doc>-fig-NN.png` |
