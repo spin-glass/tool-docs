@@ -1,7 +1,9 @@
 # tool-slides
 
-読み手のいない・言い訳の多い・枚数の多い AI 生成スライドを、指示ではなく構造で防ぐための Quarto スライド作成環境。
-Claude Code の `slides` スキルが「聴衆・行動・持ち時間の確認 → タイトルだけの骨子の承認 → 本文 → lint と全枚スクショ」の順で作り、Stop hook が lint 不合格のまま終わらせない。
+人に分かってもらう説明を、AI に作らせても崩れないように、指示ではなく構造で作る環境。説明の形は3つで、作り方は2つ：
+映して話す発表と配って読む資料は Quarto のスライド（`slides`・`design-doc` スキル、`decks/`）、1人で見て聞く解説動画は Remotion（`explainer` スキル、`videos/`）。
+どちらも「聞き手・してほしいこと・長さの確認 → 骨子の承認 → 本文 → 検査と、別のコンテキストの読み手による検収」の順で作り、Stop hook が検査に通らないまま終わらせない。
+色・書体・語の検査・画面の決まり・検収の照合は、2つの作り方で同じもの（`shared/`）を使う。
 
 **公開ページ（Cloudflare）**: https://tool-slides.toshihiro-engineer.workers.dev （作ったデッキの一覧。revealjs・PDF・pptx）
 ／ 検証の一覧: https://tool-slides.toshihiro-engineer.workers.dev/experiments/2026-09-30-model-vs-skill/
@@ -13,17 +15,26 @@ Claude Code の `slides` スキルが「聴衆・行動・持ち時間の確認 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # 初回のみ（コードセル実行用）
 claude   # 「/slides 〜の発表資料を作って」
+(cd videos && npm ci)                                                 # 解説動画を作るときだけ、初回のみ（Remotion）
+claude   # 「/explainer 〜の解説動画を作って」
 ```
+
+| 説明の形 | 見る人の状況 | 作り方 | 置き場所・スキル |
+|---|---|---|---|
+| 映して話す発表 | 話し手がいる | Quarto（revealjs）。画面の決まり（`shared/screen_rules.md`）を部品と lint で当てる | `decks/`・`slides` |
+| 配って読む資料・設計書 | 1人で読む | Quarto（PDF・pptx）＋設計書（Markdown） | `decks/`・`slides`・`design-doc` |
+| 解説動画 | 1人で見て聞く。止めて質問できない | Remotion。話す語の瞬間に画面を変える | `videos/`・`explainer` |
 
 ### どのプロジェクトからでも使えるようにする
 
-`slides` と `design-doc` をユーザーレベルのスキルとして入れる。
-リンクなので、このリポジトリを直せばそのまま反映される。
+`slides`・`design-doc`・`explainer` をユーザーレベルのスキルとして入れる。
+リンクなので、このリポジトリを直せばそのまま反映される（スクリプトはリンクの先から `shared/` を読むので、コピーでは動かない）。
 
 ```sh
 mkdir -p ~/.claude/skills
 ln -s "$PWD/.claude/skills/slides"     ~/.claude/skills/slides
 ln -s "$PWD/.claude/skills/design-doc" ~/.claude/skills/design-doc
+ln -s "$PWD/.claude/skills/explainer"  ~/.claude/skills/explainer
 ln -s "$PWD/.claude/skills/measurement-integrity" ~/.claude/skills/measurement-integrity
 for s in japanese-tech-writing cognitive-rhythm-writing argument-gap-edit; do ln -s "$PWD/.claude/skills/$s" ~/.claude/skills/$s; done
 mkdir -p ~/.claude/agents
@@ -78,7 +89,10 @@ Devin は互換として `~/.claude/skills/` を読むので、上のリンク�
 | 設計書の構造（章ごとの読む字数・表の割合・型・参照と、前置き・引く表の位置・同じ型の連続・未決の位置の warning） | `python3 .claude/skills/design-doc/scripts/check_doc.py --structure decks/<name>/design/_source/<doc>.md` |
 | 原文と書き直しの比較（字数・段落数・一般論） | `python3 .claude/skills/design-doc/scripts/check_doc.py --original decks/<name>/design/_source/<doc>.md decks/<name>/design/<doc>.md` |
 | 主張の表の検査 | `python3 .claude/skills/design-doc/scripts/claims.py decks/<name>/claims.csv` |
-| テスト | `.venv/bin/python -m unittest discover -s tests` |
+| 解説動画の台本の検査 | `python3 .claude/skills/explainer/scripts/check_script.py videos/<id>`（`cd videos && npm run check -- <id>`） |
+| 解説動画の声と語の時刻・書き出し | `cd videos && npm run tts -- <id>` → `npm run render -- <id>`（手順は `videos/README.md`） |
+| 解説動画の検収（場面のコマ・合図のコマの一覧・聞き取り・照合） | `.claude/skills/explainer/scripts/check_video.sh videos/<id>` |
+| テスト | `.venv/bin/python -m unittest discover -s tests`（videos/node_modules があれば、動画の型の検査と見本の1コマの描画も） |
 
 出力先は `_output/decks/<name>/`。新しいデッキは `decks/_template/` をコピーする。
 
@@ -153,13 +167,19 @@ decks/<name>/claims.csv, design/  （設計書の案件のみ）主張の表と�
 decks/_template_confirm/          確認型スライドの雛形（kind: confirm）
 decks/<name>/prepare.py, data/    （画像のデッキのみ）前処理と、その結果のスコア・サムネイル・出典
 scripts/publish.sh, wrangler.jsonc  全デッキを出力して Cloudflare に公開
-tests/                            lint・imgfig・figs・send_feedback のテスト、lint が block すべき違反サンプル（fixtures/）
+shared/                           スライドと解説動画で共有する仕組み：語の検査・前段の項目・検収の照合・Stop hook・画面の決まり（README.md に一覧）
+filters/progress.lua              YAML の progress: true で、章の番号と右上の進み具合（いまどこか）
+videos/                           解説動画（Remotion。Node はこの中に閉じる）：共通の部品 src/parts、1本＝1フォルダ（script.md・Scenes.tsx・timeline.json）
+.claude/skills/explainer/         解説動画のスキル：台本の検査（check_script.py）・声と語の時刻（tts.py）・検収（check_video.sh・asr.py）
+tests/                            lint・imgfig・figs・send_feedback・shared・画面の決まり・解説動画のテスト、lint が block すべき違反サンプル（fixtures/）
 ```
 
 ## Stop hook
 
 `SKILL.md` の frontmatter に Stop hook を宣言している。スキルを呼んだ時点から、そのセッションの間ずっと有効（2026-09-30 に `claude -p` で発火と block→修正を確認）。
 hook は git で未コミットの変更がある `decks/**/*.qmd` だけを検査し、違反があれば `{"decision":"block","reason":...}`（先頭10件）を返す。同じセッションで3回続けて block したら、止めずに本人へ通知する。
+
+`explainer` スキルも同じ形で、変更のある `videos/*/script.md` だけを `check_script.py --hook` で見る（このセッションが書き換えたファイルだけを見る・3回で本人へ通知する、の仕組みは `shared/stophook.py` を共有）。
 
 スキルを呼ばずに deck を編集したときも検査したい場合は、`.claude/settings.json` に次を足す（スキル側と二重に走る点に注意）:
 
