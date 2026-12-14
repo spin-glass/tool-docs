@@ -7,6 +7,8 @@
 cd videos
 npm ci                                              # 初回だけ（node_modules 約260MB＋初回の描画で Chrome Headless Shell）
 npm run new -- 2026-12-20-<name>                    # 雛形（_template）を写して src/videos.ts に足す
+npm run new -- ~/work/videos/2026-12-20-<name>      # リポジトリの外に作る（仕事の動画など）。git に入れない local.gen.ts に足す
+npm run link -- <外のフォルダ> | --remove <外のフォルダ> | --list   # 外の動画の一覧
 npm run check -- 2026-12-14-model-switch            # 台本 script.md の検査と骨子の連読
 npm run tts -- 2026-12-14-model-switch              # 台本 → 声（public/<id>/narration.wav）と語の時刻（<id>/timeline.json）
 npm run studio                                      # ブラウザで1コマずつ確かめながら直す
@@ -23,6 +25,8 @@ npm run typecheck                                   # 合図・文の名前の�
 | `src/videos.ts` | 動画の一覧。1本＝1フォルダで、フォルダ名を id にする（`npm run new` が足す） |
 | `<yyyy-mm-dd>-<name>/` | 1本：`script.md`（台本の正本。書き方は `.claude/skills/explainer/references/script_format.md`）、`Scenes.tsx`（場面）、`timeline.json`（語の時刻。生成物だが小さいのでコミット）、`cache/`・`out/`（git に入れない） |
 | `_template/` | 雛形（骨子だけの台本と、問い・まとめの2場面） |
+| `local.gen.ts` | リポジトリの外の動画の一覧（`npm run link` が書く生成物。git に入れない） |
+| `webpack-override.mjs`・`remotion.config.ts` | 別名 `@tool-slides/parts`・`@tool-slides/video`（場面は部品をここから読む）と、外のフォルダからも react・remotion をこの node_modules で引く設定 |
 
 見本 `2026-12-14-model-switch/` は、新しいモデルを全ユーザーに出すかの判断の順番（1分21秒）。値は `decks/2026-10-25-gsap-demo` と同じ架空の例。
 Remotion の利用条件：個人と3人以下の組織は無料。4人以上の会社の仕事に使うなら会社のライセンスが要る（https://www.remotion.dev/docs/license/faq）。

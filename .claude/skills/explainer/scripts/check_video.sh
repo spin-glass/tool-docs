@@ -6,12 +6,16 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
-videos="$repo/videos"
-dir=$(cd "${1:?使い方: check_video.sh videos/<id> [--no-asr]}" && pwd)
+videos=$(cd "$repo/videos" && pwd -P)
+dir=$(cd "${1:?使い方: check_video.sh videos/<id> [--no-asr]}" && pwd -P)
 id=$(basename "$dir")
 asr=1
 [ "${2:-}" = "--no-asr" ] && asr=0
 echo "tool-slides: $repo（$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo '?')）"
+case "$dir" in
+  "$videos"/*) ;;
+  *) grep -qF "\"$dir\"" "$videos/local.gen.ts" 2>/dev/null || { echo "リポジトリの外の動画は先に一覧に足す: (cd $videos && npm run link -- $dir)" >&2; exit 2; } ;;
+esac
 
 echo "== 台本の検査"
 python3 "$here/check_script.py" "$dir" || { echo "block があるので止める。台本を直してからもう一度" >&2; exit 2; }

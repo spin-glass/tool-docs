@@ -5,6 +5,7 @@
 import { bundle } from "@remotion/bundler";
 import { renderStill, selectComposition } from "@remotion/renderer";
 import { mkdirSync } from "node:fs";
+import { webpackOverride } from "../webpack-override.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,7 +25,7 @@ const shots = pairs.map((p) => {
   return { name: p.slice(0, i), sec };
 });
 mkdirSync(outDir, { recursive: true });
-const serveUrl = await bundle({ entryPoint: path.join(videos, "src/index.ts"), rootDir: videos, publicDir: path.join(videos, "public") });
+const serveUrl = await bundle({ entryPoint: path.join(videos, "src/index.ts"), rootDir: videos, publicDir: path.join(videos, "public"), webpackOverride });
 const composition = await selectComposition({ serveUrl, id: path.basename(id) });
 for (const s of shots) {
   const frame = Math.min(composition.durationInFrames - 1, Math.max(0, Math.round(s.sec * composition.fps)));

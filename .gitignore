@@ -42,3 +42,4 @@ videos/public
 videos/*/cache
 videos/*/out
 videos/*/_check
+videos/local.gen.ts

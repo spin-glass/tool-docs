@@ -4,6 +4,7 @@
   "description": "解説動画（Remotion）。Node はこのフォルダの中に閉じる。remotion と @remotion/* は同じ版に固定（^ なし）。初回だけ `npm ci`",
   "scripts": {
     "new": "node scripts/new.mjs",
+    "link": "node scripts/link.mjs",
     "studio": "sh scripts/font.sh && remotion studio src/index.ts",
     "render": "sh scripts/render.sh",
     "still": "sh scripts/font.sh && remotion still src/index.ts",
