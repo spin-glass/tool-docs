@@ -44,7 +44,8 @@ class Fixtures(unittest.TestCase):
 
     def test_images(self):
         self.assertEqual(sorted(rules("image_checks.qmd", "block")), ["hand-count", "image-missing"])
-        warnings = [r for r in rules("image_checks.qmd", "warning") if r not in ("type-missing", "audience-detail")]   # 型は test_slide_types で見る
+        warnings = [r for r in rules("image_checks.qmd", "warning")
+                    if r not in ("type-missing", "audience-detail", "purpose-missing", "takeaway-missing")]   # 型は test_slide_types で見る
         self.assertEqual(sorted(warnings), ["fig-alt", "image-absolute", "image-alt", "pick-rule"])
 
     def test_hand_counts_in_image_decks(self):
@@ -502,3 +503,93 @@ class FeedbackRules(unittest.TestCase):
         (d / "sheet.md").write_text("# 見出し\n使わない語がある\nこちらで決めます。前回の案のとおり\n", encoding="utf-8")
         rules = [(i.severity, i.rule, i.line) for i in lint.check_text(d / "sheet.md", ng)]
         self.assertEqual(rules, [("block", "banned-word", 2), ("warning", "tone", 3), ("warning", "audience-unseen", 3)])
+
+
+class FeedbackRules2(unittest.TestCase):
+    """受信箱 #16 の残り: 図の中の文字・1枚の要素の数・持ち帰る一言・人名・頼みごと・問い・相手次第の日付・目的・作業の理由。"""
+
+    HEAD = FeedbackRules.HEAD.replace("<!-- action:", "<!-- purpose: 締めの確認の手間を減らす -->\n<!-- action:")
+
+    def found(self, body: str, extra: str = "", head: str | None = None, name: str = "index.qmd"):
+        d = Path(tempfile.mkdtemp())
+        (d / name).write_text((head if head is not None else self.HEAD.format(extra=extra)) + body, encoding="utf-8")
+        return [(i.severity, i.rule) for i in lint.check_deck(lint.parse_deck(d / name), NG)]
+
+    def slide(self, title: str, body: str, kicker: str = "結論", typ: str = "text") -> str:
+        return (f"## {title} {{kicker=\"{kicker}\"}}\n\n<!-- type: {typ} -->\n<!-- takeaway: 一言 -->\n<!-- focus: 図 -->\n\n"
+                f"{body}\n")
+
+    def cell(self, code: str) -> str:
+        return f"```{{python}}\n#| output: asis\n#| fig-alt: \"図\"\n{code}\n```\n"
+
+    def test_text_inside_diagrams_is_counted(self):
+        long = "\n".join(f"N{i}: \"これは箱に入れた長い説明の文である{i}\"" for i in range(4))
+        found = self.found(self.slide("流れ", self.cell(f'print(parts.flow("""\n{long}\nN0 -> N1\n"""))'), typ="flow"))
+        self.assertIn(("warning", "figure-text"), found)
+        short = 'print(parts.flow("""\nA: 画像\nB: 観測\nA -> B: 問う\n"""))'
+        self.assertNotIn(("warning", "figure-text"), self.found(self.slide("流れ", self.cell(short), typ="flow")))
+        fig = lint.d2_figure('direction: right\nA: 画像\nB: "LLM に\\n問う" {class: go}\nA -> B: はい\nB -> C\n')
+        self.assertEqual((sorted(fig.labels), fig.boxes), (sorted(["画像", "LLM に問う", "はい", "C"]), 3))
+        arch = lint.archfig_figure("列間 0.6\n枠 prd 1-2,0 example-prod\n箱 api 1,0 cloud-run Cloud Run｜API [未作成]\n"
+                                   "矢印 api > db 書き込み [点線]\n凡例 橙の点線＝まだ無いもの\n")
+        self.assertEqual(arch.labels, ["example-prod", "Cloud Run", "API", "未作成", "書き込み", "橙の点線＝まだ無いもの"])
+
+    def test_text_moved_into_cards_counts_toward_the_slide(self):
+        body = "[" + "本文の文" * 50 + "]{.lead}\n\n" + self.cell(
+            f'print(parts.cards([("見出し", "{"カードに移した説明の文" * 4}"), ("見出し2", "{"もう一つの説明の文" * 4}")]))')
+        found = self.found(self.slide("移した文", body, typ="cards"))
+        self.assertIn(("warning", "figure-chars"), found)
+        self.assertNotIn(("block", "body-chars"), found)
+
+    def test_elements_per_slide(self):
+        many = "- 一\n- 二\n- 三\n\n| 列 | 値 |\n|---|---|\n| a | 1 |\n| b | 2 |\n| c | 3 |\n"
+        self.assertIn(("warning", "elements"), self.found(self.slide("多い", many, typ="table")))
+        pair = (":::: {.columns .pair}\n::: {.column width=\"44%\"}\n### 前\n\n一\n\n二\n\n三\n:::\n"
+                "::: {.column width=\"44%\"}\n### 後\n\n一\n\n二\n\n三\n:::\n::::\n")
+        self.assertNotIn(("warning", "elements"), self.found(self.slide("前後", "[主張]{.lead}\n\n" + pair, typ="pair")))
+        outcome = "::: {.outcome .accent}\n満たす\n\n切り替える\n:::\n::: {.outcome}\n満たさない\n\n続ける\n:::\n- 一\n- 二\n"
+        self.assertNotIn(("warning", "elements"), self.found(self.slide("条件", outcome, typ="outcome")))   # 条件と扱いの組は1つ
+
+    def test_takeaway_and_focus(self):
+        body = "## 結果 {kicker=\"結論\"}\n\n<!-- type: text -->\n\n- 誤りが減った\n"
+        self.assertIn(("warning", "takeaway-missing"), self.found(body))
+        self.assertNotIn(("warning", "takeaway-missing"), self.found(self.slide("結果", "- 誤りが減った")))
+        longer = self.slide("結果", "- 誤りが減った").replace("一言", "誤りが減ったのでこの方式に切り替えて来月から全件に広げる")
+        self.assertIn(("warning", "takeaway-length"), self.found(longer))
+        d = Path(tempfile.mkdtemp())
+        (d / "index.qmd").write_text(self.HEAD.format(extra="") + self.slide("結果", "- 誤りが減った"), encoding="utf-8")
+        listing = lint.title_list(lint.parse_deck(d / "index.qmd"))
+        self.assertIn("一言: 一言", listing)
+        self.assertIn("目的: 締めの確認の手間を減らす", listing)
+
+    def test_names_requests_questions_and_dates(self):
+        self.assertIn(("warning", "person-name"), self.found(self.slide("担当", "- 田中さんが確認する")))
+        self.assertNotIn(("warning", "person-name"), self.found(self.slide("担当", "- お客さんの声を集める")))
+        self.assertIn(("warning", "request"), self.found(self.slide("依頼", "- 確認をお願いします")))
+        self.assertIn(("warning", "question"), self.found(self.slide("問い", "- 新しい版に切り替えるか？")))
+        self.assertNotIn(("warning", "question"), self.found(self.slide("問い", "- 「切り替えるか？」とは書かない")))
+        self.assertIn(("warning", "date-depends"), self.found(self.slide("日程", "- レビュー次第で12/20までに終える")))
+        self.assertNotIn(("warning", "date-depends"), self.found(self.slide("日程", "- 12/20までに公開する")))
+
+    def test_purpose(self):
+        self.assertNotIn(("warning", "purpose-missing"), self.found(self.slide("結果", "- 誤りが減った")))
+        self.assertIn(("warning", "purpose-missing"), self.found(self.slide("結果", "- 誤りが減った"), head=FeedbackRules.HEAD.format(extra="")))
+
+    def test_work_items_need_reasons(self):
+        sched = self.cell('_ = schedule.draw("""\n年 2030\n期間 4/1-4/22\nMust 4/1-4/5 画面の設計\nShould 4/8-4/12 一覧｜画面の後に要る\n""")')
+        found = self.found(self.slide("日程", sched, kicker="計画", typ="timeline"))
+        self.assertIn(("warning", "step-reason"), found)
+        steps = 'print(parts.steps([("集める", "記録を集める"), ("直す", "誤りを直す")]))'
+        self.assertIn(("warning", "step-reason"), self.found(self.slide("進め方", self.cell(steps), kicker="手順", typ="cards")))
+        self.assertNotIn(("warning", "step-reason"), self.found(self.slide("要点", self.cell(steps), kicker="結論", typ="cards")))
+        why = 'print(parts.steps([("集める", "記録を集める", "直す前に件数を知る"), ("直す", "誤りを直す", "集めた順に")]))'
+        self.assertNotIn(("warning", "step-reason"), self.found(self.slide("進め方", self.cell(why), kicker="手順", typ="cards")))
+
+    def test_standalone_gets_every_audience_field(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "index.qmd").write_text(self.HEAD.format(extra="") + self.slide("結果", "- 誤りが減った"), encoding="utf-8")
+        text = lint.standalone_texts(lint.parse_deck(d / "index.qmd"))[0][1]
+        for want in ("聴衆: 経理部", "聴衆が見たもの・使う語: 先月の報告書", "聴衆の関心: 締めが遅れないか",
+                     "聴衆がこの資料ですること: 確認する", "聴衆の目的: 締めの確認の手間を減らす"):
+            self.assertIn(want, text)
+        self.assertNotIn("一言", text)          # 持ち帰る一言は読み手に渡さない（読み手の言い直しと比べるため）

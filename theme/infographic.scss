@@ -106,3 +106,6 @@ $ig-red: $brand-red;
 .reveal .ig-steps .n { font-size: 44px; font-weight: 900; line-height: 1; color: $ig-blue; }
 .reveal .ig-steps .t { font-size: 28px; font-weight: 700; line-height: 1.3; }
 .reveal .ig-steps .b { font-size: 22px; line-height: 1.45; color: $brand-ink; }
+// 作業の並びの理由（parts.steps・parts.cards の3つ目の要素）。本文より一段小さく灰で、本文と見分ける
+.reveal .ig-steps .why, .reveal .ig-card .why { font-size: 20px; line-height: 1.4; color: $brand-muted; margin-top: 4px; }
+.reveal .ig-steps .why::before, .reveal .ig-card .why::before { content: "理由　"; font-weight: 700; }

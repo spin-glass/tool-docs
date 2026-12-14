@@ -42,14 +42,25 @@ def timeline(stages: Sequence[tuple], periods: Sequence[str], ax=None):
     """工程表（型 timeline）。stages は (名前, 開始, 長さ[, 色]) で、単位は periods の1区切り。
 
     既定の色は青。注目させる段（並行運用など、聴衆の作業が増える段）だけ橙にする。
+    名前を `名前｜理由` と書くと、理由（なぜその作業が要るか・なぜその順か）を棒の横に灰で書く（lint の step-reason）。
     """
     if ax is None:
         _, ax = plt.subplots()
+    names = []
     for i, st in enumerate(stages):
         name, start, length = st[:3]
+        name, _, why = str(name).partition("｜")
+        names.append(name.strip())
         color = st[3] if len(st) > 3 else BLUE
         ax.broken_barh([(start, length)], (-i - 0.3, 0.6), color=color)
-    ax.set_yticks([-i for i in range(len(stages))], [st[0] for st in stages])
+        if why.strip():
+            # 右に空きがあれば棒の右、無ければ棒の左に書く（どちらも無ければ右に書いて、スクショで見る）
+            right = len(periods) - (start + length)
+            if right >= start or right >= 2:
+                ax.text(start + length + 0.12, -i, why.strip(), va="center", ha="left", color=MUTED, fontsize=14)
+            else:
+                ax.text(start - 0.12, -i, why.strip(), va="center", ha="right", color=MUTED, fontsize=14)
+    ax.set_yticks([-i for i in range(len(stages))], names)
     ax.set_xticks(range(len(periods)), periods, ha="left", color=MUTED)
     ax.xaxis.tick_top()
     ax.set_xlim(0, len(periods))
