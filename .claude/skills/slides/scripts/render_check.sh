@@ -260,19 +260,22 @@ window.addEventListener('load', function () {
         if (!im.closest('aside.notes')) imgs.push(Math.round(im.getBoundingClientRect().height / scale));
       });
       // D2 の図（parts.flow）の文字の、スライド上での大きさ（px）。横に箱が多い図は縮んで文字が小さくなる
-      var flowFont = 0;
+      // parts.flow(text_px=…) で大きさを指定した図（data-ig-text）は、その大きさに届かない図の指定を flowWant に残す
+      var flowFont = 0, flowWant = 0;
       s.querySelectorAll('.ig-draw > svg').forEach(function (svg) {
         var vb = (svg.getAttribute('viewBox') || '').split(/\s+/).map(Number), t = svg.querySelector('text');
         if (vb.length < 4 || !vb[2] || !t) return;
         var fs = parseFloat(t.style.fontSize || getComputedStyle(t).fontSize) || 30;
         var px = fs * svg.getBoundingClientRect().width / scale / vb[2];
         flowFont = flowFont ? Math.min(flowFont, px) : px;
+        var want = parseFloat(svg.parentNode.getAttribute('data-ig-text')) || 0;
+        if (want && px < want - 0.5) flowWant = Math.max(flowWant, want);
       });
       Object.keys(hits).forEach(function (k) { hits[k] = Math.round(hits[k]); });
       // 縦にスクロールする枚（.scrollable）の中身の高さ。720px を超える枚は、全体を別に撮る（slide-NN.full.png）
       var scroll = s.classList.contains('scrollable') ? s.scrollHeight : 0;
       out.push({n: i + 1, bottom: Math.round(bottom), height: H, overlaps: hits, imgs: imgs, flowFont: Math.round(flowFont),
-                scroll: scroll});
+                flowWant: flowWant, scroll: scroll});
     });
     document.body.setAttribute('data-layout', JSON.stringify(out));
   }
@@ -296,12 +299,15 @@ rows = json.loads(html.unescape(m.group(1)))
 open(sys.argv[1], "w", encoding="utf-8").write(json.dumps(rows))
 bad = 0
 for r in rows:
-    num, ff = r["n"], r.get("flowFont", 0)
+    num, ff, fw = r["n"], r.get("flowFont", 0), r.get("flowWant", 0)
     if r.get("scroll", 0) > r["height"]:
         continue      # 縦にスクロールする枚は下端を越えるのが前提。全体は slide-NN.full.png で見る
     if 0 < ff < 20:
         print(f"WARNING スライド{num}: 図（parts.flow）の文字が約{ff}px と小さい（本文の部品は22〜28px）。"
               "横に並ぶ箱を減らすか、先頭に direction: down を書いて縦に並べる")
+    elif fw:
+        print(f"WARNING スライド{num}: 図（parts.flow）の文字が約{ff}px で、指定（text_px={fw:g}）に届かない。"
+              "問いの列を1段に並べて結果を下の段に置く（grid-rows・grid-columns）か、箱の幅を詰める（{width: …}）")
     over_edge = r["bottom"] - r["height"]
     band, band_over = max(r["overlaps"].items(), key=lambda kv: kv[1], default=("", 0))
     over = max(over_edge, band_over)

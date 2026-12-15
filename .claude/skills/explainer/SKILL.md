@@ -84,7 +84,7 @@ timeline.json が台本と合わなければ、検査が `timeline-stale` を出
 2. `_check/cues.png` を見て、合図の瞬間に画面が変わっているか、文字が重ならないか、話している所が太枠かを確かめる
 3. `_check/asr.md` の違う所を見て、読み違い（英字・記号・小数・読み方の分かれる語）なら文を言い換えて `npm run tts` からやり直す。表記の違い（粗利→あらり、有意→優位）は直さない
 4. 別のコンテキストの読み手に1場面ずつ渡す（スライドと同じ読み手・同じ照合。`shared/acceptance.py`）：`_check/standalone/scene-NN.md` を `slide-reader` に、`_check/scene-NN.png` を `slide-glance` に、`--accept` が出す版を添えて。返事を `_check/standalone/scene-NN.reader.md`・`scene-NN.glance.md` に保存し（glance の返事には `一言との照合: 一致／食い違い（…）` を足す）、`python3 .claude/skills/explainer/scripts/check_script.py --accept videos/<id>` で照合する。食い違いの場面は場面を直して見せ直す
-5. `npm run render -- <id>` → `<id>/out/<id>.mp4`。公開は本人が手でする（自動で上げない）
+5. `npm run render -- <id>` → `<id>/out/<id>.mp4`。公開は本人が手でする（自動で上げない）。動画の公開先と R2 は今は作らない（本人の決定 2026-12-15）
 6. 報告には、省いた検査（聞き取りを飛ばした、読み手に見せていない場面）と、直していない warning を書く
 
 tool-slides 自体（スキル・検査・部品）の不具合や改善点は、頼まれたときだけ slides スキルの `references/feedback.md` の手順で送る。

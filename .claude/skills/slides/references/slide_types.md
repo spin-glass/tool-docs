@@ -234,6 +234,7 @@ figs.bars(df["形式"], df["件数"], highlight="PDF", unit="件")
 |---|---|---|
 | 1文1変化・話している所を指す | `parts.focus` と `parts.step` | `print(parts.focus(parts.step(1, parts.stat(…)), parts.step(2, parts.interval(…)), parts.step(3, parts.callout("結論…"))))`。クリックごとに次の段が出て、前の段は薄くなる。最後の段で全体に戻す（結論は最後の段に） |
 | 同上（流れ図） | `parts.flow(…, stops=[1, 2, 3])` | 線は話す順に D2 に書く。stops は「クリックごとに描き終える線の数（累計）」。開くと最初の箱だけ、クリックで次の止まりまで描き、いま出た箱を太枠に、前の箱を薄くする。最後のクリックで残りを描いて全体に戻す |
+| 図を画面いっぱいに（4、流れ図の文字27px） | `parts.flow(…, text_px=27)` | 既定は箱の文字24pxで止める。text_px=27 で画面の決まり4の大きさまで広げ、届かないと `render_check.sh` が通知する。箱が横に4つ以上並ぶと縮むので、問いを1段に並べて結果を下の段に置く（先頭に `grid-rows: 2`・`grid-columns: 4`・`horizontal-gap: 90`・`vertical-gap: 80`、箱の幅 `{width: 288}`、空いた所は `x: "" {style: {fill: transparent; stroke: transparent}}`）。見本は `decks/2026-12-14-model-switch` の2枚目 |
 | 冒頭に問い | `parts.question("問いの文\n【強調】の語", ["段1", "段2", "段3"])` | 章ラベルは「問い」。札（これから見る段）は枚を開くと順に出る |
 | いまどこか | YAML の `progress: true` | 章ラベルの前に段の番号、右上に進み具合（章の数の棒）。「問い」「まとめ」「結論」の章は数えない。右上の章バッジ（`parts.badge`）とは同じ枚に置かない |
 | 値は図に（区間） | `parts.interval(lo, hi, axis=(…), ticks=[…], unit=…, label=…)` | 0 に赤い線を引いた数直線。0 をまたぐかが形で見える。revealjs では区間が左から伸びる |

@@ -121,6 +121,24 @@ class Parts(unittest.TestCase):
         self.assertIn('data-ig-stops=', src)
         self.assertIn('data-ig-draw=', src)
 
+    @unittest.skipUnless((ROOT / "tools/d2/node_modules/@terrastruct/d2").is_dir(), "tools/d2 で npm ci が要る")
+    def test_flow_text_px_and_label_mask(self):
+        # 画面の決まり4（1280×720 で27px）: text_px で拡大の上限を変え、render_check が比べる印（data-ig-text）を付ける
+        body = 'grid-rows: 2\ngrid-columns: 1\nA: 問い\nB: 結果 {class: out}\nA -> B: いいえ\n'
+        with tempfile.TemporaryDirectory() as d:
+            h = parts.flow(body, cache_dir=d)
+            h27 = parts.flow(body, cache_dir=d, text_px=27)
+        vb = float(re.search(r'viewBox="0 0 ([\d.]+)', h).group(1))
+        self.assertIn(f"--ig-max:{vb * 0.8:.0f}px", h)          # 既定は24px（30px の0.8倍）
+        self.assertNotIn("data-ig-text", h)
+        self.assertIn(f"--ig-max:{vb * 0.9:.0f}px", h27)
+        self.assertIn('data-ig-text="27"', h27)
+        # 縦にまっすぐ引いた線の「いいえ」: 文字の下の線を消す切り抜きに高さが入る（D2 は仮名の高さを 0 と測る）
+        self.assertNotRegex(h, r'<rect [^>]*height="0" fill="black"')
+        self.assertRegex(h, r'<rect [^>]*height="26\.88" fill="black"')
+        with self.assertRaises(ValueError):
+            parts.flow(body, cache_dir=d, text_px=0)
+
 
 class Theme(unittest.TestCase):
     def test_motion_and_filters(self):

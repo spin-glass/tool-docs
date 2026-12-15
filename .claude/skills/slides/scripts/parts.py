@@ -267,16 +267,20 @@ _REPO = Path(__file__).resolve().parents[4]          # <repo>/.claude/skills/sli
 _D2_DIR = _REPO / "tools" / "d2"
 
 
+_D2_BOX_FONT = 30     # 箱の文字（D2 の px）。スライド上の大きさは、図が縮む割合を掛けたもの
+_D2_EDGE_FONT = 24    # 線のラベルの文字
+
+
 def _d2_classes() -> str:
     """D2 の classes を _brand.yml の色から作る。q＝問い・処理、out＝結果、go＝推す結果、warn＝注意、e＝線。"""
     c = COLORS
-    box = 'stroke-width: 2; border-radius: 8; font-size: 30'
+    box = f'stroke-width: 2; border-radius: 8; font-size: {_D2_BOX_FONT}'
     return f"""classes: {{
   q: {{ style: {{ fill: "{c['white']}"; stroke: "{c['blue']}"; {box}; font-color: "{c['ink']}"; bold: false }} }}
   out: {{ style: {{ fill: "{c['blue-pale']}"; stroke: "{c['blue']}"; {box}; font-color: "{c['ink']}"; bold: true }} }}
   go: {{ style: {{ fill: "{c['blue']}"; stroke: "{c['blue']}"; {box}; font-color: "{c['white']}"; bold: true }} }}
   warn: {{ style: {{ fill: "{c['white']}"; stroke: "{c['orange']}"; {box}; font-color: "{c['orange-text']}"; bold: true }} }}
-  e: {{ style: {{ stroke: "{c['muted']}"; stroke-width: 2; font-size: 24; font-color: "{c['muted']}" }} }}
+  e: {{ style: {{ stroke: "{c['muted']}"; stroke-width: 2; font-size: {_D2_EDGE_FONT}; font-color: "{c['muted']}" }} }}
 }}
 *.class: q
 *.height: 74
@@ -337,6 +341,16 @@ def _center_labels(svg: str) -> str:
     return re.sub(pat, fix, svg)
 
 
+def _mask_edge_labels(svg: str) -> str:
+    """線のラベルの下の線を消す切り抜き（mask の黒い四角）に高さを入れる。D2（wasm）は仮名だけのラベルの高さを 0 と測るので、
+    四角の高さが 0 になり、線がラベルの文字の上を通る（実測 2026-12-15。grid で縦にまっすぐ引いた線の「いいえ」）。
+    D2 はラベルの1行目のベースラインを四角の上端＋文字の大きさに置くので、文字の高さ（上端の少し下からベースラインの少し下まで）を覆う。"""
+    fs = _D2_EDGE_FONT
+    def fix(m: re.Match) -> str:
+        return f'<rect x="{m["x"]}" y="{float(m["y"]) + fs * 0.08:.2f}" width="{m["w"]}" height="{fs * 1.12:.2f}" fill="black">'
+    return re.sub(r'<rect x="(?P<x>[-\d.]+)" y="(?P<y>[-\d.]+)" width="(?P<w>[\d.]+)" height="0" fill="black">', fix, svg)
+
+
 _D2_LABEL_RE = re.compile(r'^\s*([A-Za-z_][\w.]*)\s*:\s*"((?:[^"\\]|\\.)*)"', re.M)
 
 
@@ -354,7 +368,7 @@ def _multiline_heights(body: str) -> str:
 
 
 def flow(d2: str, alt: str = "", cache_dir: str | os.PathLike = "_flow", layout: str = "elk",
-         stops: Sequence[int] = ()) -> str:
+         stops: Sequence[int] = (), text_px: float | None = None) -> str:
     """D2 で描いた図（フロー・分岐）を SVG で埋める。revealjs では theme/motion-gsap.html が線の順に描く（DrawSVG）。
 
     stops を渡すと、クリックで止めながら描く（話している所を指す。shared/screen_rules.md の1・2）。stops は「クリックごとに
@@ -367,7 +381,13 @@ def flow(d2: str, alt: str = "", cache_dir: str | os.PathLike = "_flow", layout:
         A -> G: はい
 
     既定で向きは右（縦に並べるなら先頭に direction: down）、箱は class q（問い）・高さ74px（2行のラベルは "1行目\\n2行目" と引用符で書くと箱が高くなる）、線は class e。結果の箱は {class: out}、推す結果は {class: go}、注意は {class: warn}。
-    色は _brand.yml から。SVG は本文・色・版のハッシュで cache_dir（デッキのフォルダ）にキャッシュする。"""
+    色は _brand.yml から。SVG は本文・色・版のハッシュで cache_dir（デッキのフォルダ）にキャッシュする。
+
+    text_px は、スライド（1280×720）上の箱の文字の大きさの上限。既定（None）は24px（本文の部品と同じ）。画面の決まり4
+    （shared/screen_rules.md、1280×720 で27px 以上）に合わせるなら text_px=27。図が枠の幅・高さで縮むと上限に届かないので、
+    指定したときは render_check が実際の大きさと比べて通知する。届かないときは、問いの列を1段に並べて結果を下の段に置く
+    （先頭に grid-rows: 2・grid-columns: <列の数>。空いた所は x: "" {style: {fill: transparent; stroke: transparent}} で埋める。
+    style.opacity: 0 は動きが最後に箱を出すときに見えてしまう）か、箱の幅を詰める（{width: 280}）。見本は decks/2026-12-14-model-switch。"""
     body = d2.strip()
     if not body.startswith("direction:"):
         body = "direction: right\n" + body
@@ -385,16 +405,22 @@ def flow(d2: str, alt: str = "", cache_dir: str | os.PathLike = "_flow", layout:
         subprocess.run(["node", str(_D2_DIR / "render.mjs"), str(work / "in.d2"), str(svg), str(reg), str(bold), layout],
                        check=True, cwd=_D2_DIR)
         shutil.rmtree(work, ignore_errors=True)
-    text = _center_labels(svg.read_text(encoding="utf-8"))
+    text = _mask_edge_labels(_center_labels(svg.read_text(encoding="utf-8")))
     text = re.sub(r"^<\?xml[^>]*>\s*", "", text)
     text = re.sub(r"\n[ \t]*\n+", "\n", text)   # 空行を消す。pandoc は raw HTML の中の空行で HTML を閉じ、残りを本文の文字にする（実測 2026-10-25）
     text = text.replace('preserveAspectRatio="xMinYMin meet"', 'preserveAspectRatio="xMidYMin meet"', 1)   # 枠の中で左右中央
     # 拡大の上限: 箱の少ない図ほど幅いっぱいに引き伸ばされ、文字が他の枚の2倍（約40px）になっていた（2026-10-26、本人のデッキで実測）。
-    # D2 の文字は30px なので、元の幅の0.8倍（文字24px＝本文の部品と同じ大きさ）より大きくしない。縮むほうは render_check が通知する
+    # D2 の文字は30px なので、元の幅の0.8倍（文字24px＝本文の部品と同じ大きさ）より大きくしない。text_px で上限を変えられる。
+    # 縮むほうは render_check が通知する（text_px を書いた図は、その大きさに届かないときも）
+    if text_px is not None and not text_px > 0:
+        raise ValueError(f"text_px は正の数: {text_px}")
     vb = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', text)
     if vb:
-        text = text.replace("<svg ", f'<svg style="--ig-max:{float(vb.group(1)) * 0.8:.0f}px" ', 1)
+        cap = (text_px or 24) / _D2_BOX_FONT
+        text = text.replace("<svg ", f'<svg style="--ig-max:{float(vb.group(1)) * cap:.0f}px" ', 1)
     lab = f' role="img" aria-label="{html.escape(alt)}"' if alt else ""
+    if text_px is not None:
+        lab += f' data-ig-text="{text_px:g}"'
     if not stops:
         return f'<div class="ig-draw"{lab}>{text}</div>\n'
     if list(stops) != sorted(set(stops)) or stops[0] < 1:

@@ -534,6 +534,11 @@ class FeedbackRules2(unittest.TestCase):
         self.assertNotIn(("warning", "figure-text"), self.found(self.slide("流れ", self.cell(short), typ="flow")))
         fig = lint.d2_figure('direction: right\nA: 画像\nB: "LLM に\\n問う" {class: go}\nA -> B: はい\nB -> C\n')
         self.assertEqual((sorted(fig.labels), fig.boxes), (sorted(["画像", "LLM に問う", "はい", "C"]), 3))
+        # 格子の指定（grid-rows など）と、空きを埋める見えない箱は、図の箱・文字に数えない
+        grid = lint.d2_figure('grid-rows: 2\ngrid-columns: 2\nhorizontal-gap: 90\nvertical-gap: 80\nA: 画像 {width: 200}\n'
+                              'B: 観測\nx: "" {style: {fill: transparent; stroke: transparent}}\ny: "" {style.opacity: 0}\n'
+                              'C: 結果 {class: out}\nA -> B: はい\nA -> C: いいえ\n')
+        self.assertEqual((sorted(grid.labels), grid.boxes), (sorted(["画像", "観測", "結果", "はい", "いいえ"]), 3))
         arch = lint.archfig_figure("列間 0.6\n枠 prd 1-2,0 example-prod\n箱 api 1,0 cloud-run Cloud Run｜API [未作成]\n"
                                    "矢印 api > db 書き込み [点線]\n凡例 橙の点線＝まだ無いもの\n")
         self.assertEqual(arch.labels, ["example-prod", "Cloud Run", "API", "未作成", "書き込み", "橙の点線＝まだ無いもの"])
