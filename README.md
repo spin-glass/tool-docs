@@ -4,6 +4,7 @@
 映して話す発表と配って読む資料は Quarto のスライド（`slides`・`design-doc` スキル、`decks/`）、1人で見て聞く解説動画は Remotion（`explainer` スキル、`videos/`）。
 どちらも「聞き手・してほしいこと・長さの確認 → 骨子の承認 → 本文 → 検査と、別のコンテキストの読み手による検収」の順で作り、Stop hook が検査に通らないまま終わらせない。
 色・書体・語の検査・画面の決まり・検収の照合は、2つの作り方で同じもの（`shared/`）を使う。
+スライドは Quarto のまま続け、Remotion は解説動画だけに使う（本人の決定 2026-12-15）。比較用の動画で分かりやすくなったのは道具ではなく画面の作り方（1文1変化・話している所を指す・問いといまどこかとまとめ）で、同じ決まりを Quarto の部品と lint で当てられたため。
 
 **公開ページ（Cloudflare）**: https://tool-slides.toshihiro-engineer.workers.dev （作ったデッキの一覧。revealjs・PDF・pptx）
 ／ 検証の一覧: https://tool-slides.toshihiro-engineer.workers.dev/experiments/2026-09-30-model-vs-skill/
@@ -130,6 +131,7 @@ scripts/publish.sh        # 全デッキを revealjs・PDF・pptx で出力し�
 公開先は https://tool-slides.toshihiro-engineer.workers.dev （Workers の静的アセット、設定は `wrangler.jsonc`）。
 URL を知っていれば誰でも閲覧できる。検索避けに `noindex` と `robots.txt` を付けている。
 Cloudflare Pages は Workers に統合されたため、`wrangler pages` ではなく `wrangler deploy` を使う。
+解説動画（`videos/`）はここに載せない。動画の公開先と R2 は今は作らない（本人の決定 2026-12-15）。mp4 は `videos/<id>/out/` に書き出すだけで、出すときは本人が手で上げる。
 
 ## 改善点を送る・取り込む
 
