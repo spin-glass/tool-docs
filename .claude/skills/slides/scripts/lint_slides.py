@@ -736,7 +736,9 @@ class Figure:
     work: list[tuple[str, bool]] = field(default_factory=list)   # 作業の項目（名前, 理由があるか）
 
 
-D2_SKIP_RE = re.compile(r"^(?:direction|classes|vars|layout-engine|\*|\(|\})")
+D2_SKIP_RE = re.compile(r"^(?:direction|classes|vars|layout-engine|grid-rows|grid-columns|grid-gap|horizontal-gap|vertical-gap|\*|\(|\})")
+# 格子の空きを埋める見えない箱（文言が空で、塗りと枠が透明か透明度0。x: "" {style: {fill: transparent; stroke: transparent}}）
+D2_HIDDEN_RE = re.compile(r'^[\w.]+\s*:\s*""\s*\{.*(?:\btransparent\b|\bopacity\s*:\s*0(?:\.0+)?\s*[;}])')
 D2_ATTR_RE = re.compile(r"^[\w.]+\.(?:height|width|class|style|shape|near|icon|label|tooltip|link)\b")
 D2_ARROW_RE = re.compile(r"<->|->|<-|--")
 
@@ -753,7 +755,7 @@ def d2_figure(src: str) -> Figure:
     nodes: dict[str, bool] = {}          # 名前 → 文言があるか
     for raw in src.splitlines():
         s = raw.strip()
-        if not s or s.startswith("#") or D2_SKIP_RE.match(s) or D2_ATTR_RE.match(s):
+        if not s or s.startswith("#") or D2_SKIP_RE.match(s) or D2_ATTR_RE.match(s) or D2_HIDDEN_RE.search(s):
             continue
         s = re.sub(r"\s*\{[^{}]*\}\s*$", "", s)               # 末尾の {class: go}
         m = re.match(r'^(?P<lhs>(?:[^:"]|"[^"]*")+?)\s*:\s*(?P<label>.*)$', s)

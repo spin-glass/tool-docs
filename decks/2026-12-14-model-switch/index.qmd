@@ -52,7 +52,7 @@ print(parts.question("新しいモデルを、\n【全ユーザー】に出し�
 
 ## 3つの問いの順に止まる {kicker="判断の順番"}
 
-<!-- evidence: 判定の分岐図（D2）。クリックごとに、話している問いの箱を太枠にして描き進める -->
+<!-- evidence: 判定の分岐図（D2）。クリックごとに、話している問いの箱を太枠にして描き進める。問いを1段に並べ、結果を下の段に置いて箱の文字を27px（画面の決まり4）に -->
 <!-- type: flow -->
 <!-- takeaway: 有意か、1割以上か、コストの順に止まる -->
 <!-- focus: いま話している問いの箱 -->
@@ -61,19 +61,24 @@ print(parts.question("新しいモデルを、\n【全ユーザー】に出し�
 #| output: asis
 #| fig-alt: "判定の分岐。クリック率の差が有意でなければAのまま。有意なら伸びが1割以上かを見て、満たさなければ新規だけBへ。満たせばコスト増が粗利の区間内かを見て、内なら全ユーザーをBへ"
 print(parts.flow("""
-A: "クリック率の差は\\n有意か"
-B: "伸びは\\n1割以上か"
-C: "コスト増は\\n粗利の区間内か"
+grid-rows: 2
+grid-columns: 4
+horizontal-gap: 90
+vertical-gap: 80
+A: "クリック率の差は\\n有意か" {width: 288}
+B: "伸びは\\n1割以上か" {width: 200}
+C: "コスト増は\\n粗利の区間内か" {width: 258}
+G: "全ユーザーを\\nBへ" {class: go; width: 236}
 S1: Aのまま {class: out}
+x: "" {style: {fill: transparent; stroke: transparent}}
 S2: 新規だけBへ {class: out}
-G: "全ユーザーを\\nBへ" {class: go}
 A -> S1: いいえ
 A -> B: はい
 B -> C: はい
 C -> G: はい
 B -> S2: いいえ
 C -> S2: いいえ
-""", alt="判定の分岐図", stops=[1, 2, 3]))
+""", alt="判定の分岐図", stops=[1, 2, 3], text_px=27))
 ```
 
 ::: notes
