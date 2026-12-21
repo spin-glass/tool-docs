@@ -700,3 +700,17 @@ class Acceptance(unittest.TestCase):
         self.assertIn('"decision": "block"', hook(self.HEAD + over))
         self.assertEqual(hook(quick + over), "")                                   # 急ぎでは budget で止めない
         self.assertIn("placeholder", hook(quick + over.replace("予算を超えた枚", "TODO")))
+
+
+class CheckDeckArgs(unittest.TestCase):
+    """check_deck.sh の引数の組み合わせ（描画の前に止まるもの）。"""
+
+    def test_only_with_pdf_stops_before_lint(self):
+        sh = ROOT / ".claude/skills/slides/scripts/check_deck.sh"
+        for args in (["--only", "5", "--pdf"], ["--pdf", "--only=5", "--quick"]):
+            out = subprocess.run(["bash", str(sh), str(ROOT / "decks/_template_confirm"), *args],
+                                 capture_output=True, text=True, timeout=60)
+            self.assertEqual(out.returncode, 1, args)
+            self.assertIn("--only と --pdf は一緒に使えない", out.stderr)
+            self.assertIn("--pdf", out.stderr.splitlines()[-1] if out.stderr else "")
+            self.assertNotIn("== lint", out.stdout)   # lint も描画も走らせない

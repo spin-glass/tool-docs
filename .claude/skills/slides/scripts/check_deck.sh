@@ -4,7 +4,8 @@
 #   <deck>     index.qmd を含むフォルダ、または .qmd のパス
 #   --prepare  デッキのフォルダの prepare.py（一次データ → data/*.csv の集計）を先に走らせる。
 #              一次データが変わったときだけ付ける。qmd は data/ を読むだけにしておく
-#   --only/--pdf は render_check.sh にそのまま渡す
+#   --only/--pdf は render_check.sh にそのまま渡す。2つは一緒に使えない（lint の前に止める）。直した枚の確認は --only だけで回し、
+#              PDF が要るときは --only を付けずに --pdf で全枚を描き直す（PDF は全枚の PNG からまとめて作る）
 #   --quick    急ぎ（デッキの頭の <!-- pace: quick --> と同じ。書いてあれば付けなくてよい）: lint が止めるのは
 #              placeholder・image-missing・banned-word だけ、描くのは git の HEAD から変わった枚だけ、検収の記録は見ない。
 #              省いた検査を最後に出すので、報告に写す
@@ -34,6 +35,13 @@ while (($#)); do
   shift
 done
 [[ -n "$TARGET" ]] || { echo "$USAGE" >&2; exit 1; }
+ONLY_SET=0; PDF_SET=0
+for a in ${PASS[@]+"${PASS[@]}"}; do [[ "$a" == --only* ]] && ONLY_SET=1; [[ "$a" == --pdf ]] && PDF_SET=1; done
+if [[ "$ONLY_SET" == 1 && "$PDF_SET" == 1 ]]; then
+  echo "--only と --pdf は一緒に使えない（PDF は全枚の PNG からまとめて作る）。" \
+       "直した枚の確認は --only だけで回し、PDF が要るときは --only を付けずに: check_deck.sh $TARGET --pdf" >&2
+  exit 1
+fi
 QMD="$TARGET"
 [[ -d "$QMD" ]] && QMD="$QMD/index.qmd"
 if [[ ! -f "$QMD" && -d "$TARGET" ]]; then   # index.qmd 以外の名前のデッキ（フォルダに .qmd が1つだけ）
