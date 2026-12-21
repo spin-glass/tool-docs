@@ -714,3 +714,39 @@ class CheckDeckArgs(unittest.TestCase):
             self.assertIn("--only と --pdf は一緒に使えない", out.stderr)
             self.assertIn("--pdf", out.stderr.splitlines()[-1] if out.stderr else "")
             self.assertNotIn("== lint", out.stdout)   # lint も描画も走らせない
+
+
+def _chrome():
+    import shutil
+    for c in ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"):
+        if os.access(c, os.X_OK):
+            return c
+    return shutil.which("google-chrome") or shutil.which("chromium")
+
+
+class RenderRightEdge(unittest.TestCase):
+    """render_check.sh が、要素の枠ではなく中の文字で右端の越えを測り、越えた要素を名前つきで出す。"""
+
+    def test_layout_measures_text_range(self):
+        sh = (ROOT / ".claude/skills/slides/scripts/render_check.sh").read_text(encoding="utf-8")
+        self.assertIn("selectNodeContents", sh)
+        self.assertIn("'リード'", sh)
+        self.assertIn("文字が右端を越えている", sh)
+
+    @unittest.skipUnless(__import__("shutil").which("quarto") and _chrome(), "quarto か Chrome が無い")
+    def test_unbreakable_lead_is_reported(self):
+        import shutil
+        deck = ROOT / "tests/fixtures/render_right_edge"
+        try:
+            out = subprocess.run(["bash", str(ROOT / ".claude/skills/slides/scripts/render_check.sh"), str(deck)],
+                                 capture_output=True, text=True, timeout=300)
+            self.assertEqual(out.returncode, 0, out.stderr[-2000:])
+            warns = [l for l in out.stdout.splitlines() if "右端" in l and l.startswith("WARNING")]
+            self.assertEqual(len(warns), 1, out.stdout[-2000:])
+            self.assertIn("スライド3", warns[0])     # 題の枚・折り返す日本語のリードの枚は出ない
+            self.assertIn("リード", warns[0])
+        finally:
+            shutil.rmtree(deck / "_check", ignore_errors=True)
+            for p in deck.glob("index.html"):
+                p.unlink()
+            shutil.rmtree(deck / "index_files", ignore_errors=True)

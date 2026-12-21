@@ -1,0 +1,15 @@
+---
+title: "右端の越えの検査"
+---
+
+## 折り返す日本語のリード
+
+[これは長めの一文のリードで、折り返しで三行になる幅のときに枠の外へ出るかどうかを確かめるための文章です。さらに少し足して長くする。]{.lead}
+
+- 項目
+
+## 折り返せない英字のリード
+
+[ThisIsAVeryLongUnbreakableEnglishTokenInsideTheLeadLineThatCannotWrapAtAllAndShouldOverflowTheRightEdgeOfTheSlideFrame]{.lead}
+
+- 本文

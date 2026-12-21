@@ -232,11 +232,29 @@ window.addEventListener('load', function () {
   // 重なる量と、本文の下端を測る。Web フォントの読み込み前に測ると折り返しが変わるため、fonts.ready を待つ。
   var FLOW = 'img, p, li, table, td, th, pre, h2, h3, figure, blockquote, dl, svg, canvas, video, iframe, .cell-output-display';
   function run() {
-    var H = Reveal.getConfig().height, out = [];
+    var H = Reveal.getConfig().height, W = Reveal.getConfig().width, out = [];
+  // 文字が右端を越える量を、要素の枠ではなく中の文字の範囲（Range）で測る（枠は幅いっぱいでも、折り返せない語は外へ出る）
+  var TEXT = 'h1, h2, h3, p, li, td, th, pre, blockquote, dt, dd';
+  function textName(el) {
+    if (el.matches('.lead') || el.querySelector(':scope > .lead')) return 'リード';
+    if (el.closest('.source')) return '出典行';
+    if (el.closest('.check')) return '確認点の帯';
+    if (el.closest('aside.footnotes, .footnotes')) return '脚注';
+    return {H1: '題', H2: '見出し', H3: '小見出し', LI: '箇条書き', TD: '表', TH: '表', PRE: 'コード', P: '本文'}[el.tagName] || el.tagName.toLowerCase();
+  }
     Reveal.getSlides().forEach(function (s, i) {
       Reveal.slide(i);
       var scale = Reveal.getScale(), top = document.querySelector('.reveal .slides').getBoundingClientRect().top;
       var y = function (v) { return (v - top) / scale; };
+      var left = document.querySelector('.reveal .slides').getBoundingClientRect().left;
+      var right = {};   // 右端を越えた量（px）を、要素の名前ごとに
+      s.querySelectorAll(TEXT).forEach(function (el) {
+        if (el.closest('aside.notes')) return;
+        var rg = document.createRange(); rg.selectNodeContents(el);
+        var r = rg.getBoundingClientRect(); if (!r.width || !r.height) return;
+        var over = (r.right - left) / scale - W;
+        if (over > 0) { var k = textName(el); right[k] = Math.max(right[k] || 0, Math.round(over)); }
+      });
       var bands = [];
       s.querySelectorAll('*').forEach(function (el) {
         if (el.closest('aside.notes') || getComputedStyle(el).position !== 'absolute') return;
@@ -275,7 +293,7 @@ window.addEventListener('load', function () {
       // 縦にスクロールする枚（.scrollable）の中身の高さ。720px を超える枚は、全体を別に撮る（slide-NN.full.png）
       var scroll = s.classList.contains('scrollable') ? s.scrollHeight : 0;
       out.push({n: i + 1, bottom: Math.round(bottom), height: H, overlaps: hits, imgs: imgs, flowFont: Math.round(flowFont),
-                flowWant: flowWant, scroll: scroll});
+                flowWant: flowWant, scroll: scroll, right: right});
     });
     document.body.setAttribute('data-layout', JSON.stringify(out));
   }
@@ -308,12 +326,19 @@ for r in rows:
     elif fw:
         print(f"WARNING スライド{num}: 図（parts.flow）の文字が約{ff}px で、指定（text_px={fw:g}）に届かない。"
               "問いの列を1段に並べて結果を下の段に置く（grid-rows・grid-columns）か、箱の幅を詰める（{width: …}）")
+    right = {k: v for k, v in (r.get("right") or {}).items() if v > 8}   # 数px は字の張り出し。小さいものは通知しない
+    if right:
+        bad += 1
+        names = "・".join(f"{k}（約{v}px）" for k, v in sorted(right.items(), key=lambda kv: -kv[1]))
+        print(f"WARNING スライド{num}: 文字が右端を越えている: {names}。折り返せない長い語（英字・URL・数式）を短くするか、"
+              "途中で切れる形にする（URL は出典行へ、長い語は分ける）")
     over_edge = r["bottom"] - r["height"]
     band, band_over = max(r["overlaps"].items(), key=lambda kv: kv[1], default=("", 0))
     over = max(over_edge, band_over)
     if over <= 8:      # 数px は図の余白の重なり。小さいものは通知しない
         continue
-    bad += 1
+    if not right:      # 右端の越えで数えた枚は二重に数えない
+        bad += 1
     if over_edge >= band_over:
         where = f"下端を約{over_edge}px 越えている"
     else:
@@ -327,7 +352,7 @@ for r in rows:
         fix = "箇条書きか表を減らすか、本文をノートへ移す"
     num = r["n"]
     print(f"WARNING スライド{num}: 本文が{where}。{fix}")
-print(f"本文の溢れ・帯との重なり: {bad} 枚")
+print(f"本文の溢れ・右端の越え・帯との重なり: {bad} 枚")
 ' "$OUT/layout.json"
 rm -f "$LAYOUT_HTML"
 
