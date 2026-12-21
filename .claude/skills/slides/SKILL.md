@@ -125,7 +125,7 @@ Python は `$SLIDES_PYTHON` → プロジェクトの `.venv` → tool-slides �
 - 最後の枚は、聴衆にしてほしい行動をタイトルに書いて終える。`asks: decide` の無いデッキでは「決めたことと、次に作り手がやること」で終え、読み手に決めさせる文にしない
 - 一次データ（ログ・JSON・クエリの出力など）の集計はデッキのフォルダの `prepare.py` に置いて `data/*.csv` へ書き、qmd のセルは `data/` を読むだけにする（描画が速くなり、一次データが動いても描画が止まらない。assert は prepare.py 側に、タイトルの数字との照合だけ qmd 側に置く）
 - 週単位の線表は `schedule.draw("""…""")` で日程を qmd に1行1タスクで書く（本人が qmd で直せる。書き方は `scripts/schedule.py` の冒頭）。デッキごとの描画スクリプトを作らない
-- システムの構成図は `archfig.draw("""…""")` で、構成を qmd に1行1つで書く（書き方とアイコンの入手は `scripts/archfig.py` の冒頭）
+- システムの構成図は `archfig.draw("""…""")` で、構成を qmd に1行1つで書く（書き方とアイコンの入手は `scripts/archfig.py` の冒頭）。描く前に、同じ構成の図が過去のデッキに無いかを探し、あればその qmd のテキストを元にする（`references/slide_types.md` の architecture）
 - 割合・増減の数字には何件中かを添え、読み手がふだん使う単位（1日あたり・1か月あたり）にそろえる。改善は、今動いている仕組みの値と比べる
 - 聞き手が作業する資料（`audience-does: 作業する`）には、作業に要る具体（どこの何を、どう変えるか）を本文に書く
 - **利用者が「この語を使わない」と言ったら、記憶ではなく `~/.config/tool-slides/ng_words.md` の `ng:banned` に1行足す**（lint と hook が block にする。`references/ng_words.md` の「利用者ごとの辞書」）。qmd 以外の文（シートの見出し・説明の文・利用者への返事の下書き）は、見せる前に `lint_slides.py --text <ファイル>` に通す
