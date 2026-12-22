@@ -12,13 +12,15 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-for d in ("shared", ".claude/skills/slides/scripts", ".claude/skills/design-doc/scripts", ".claude/skills/explainer/scripts"):
+for d in ("shared", ".claude/skills/slides/scripts", ".claude/skills/design-doc/scripts", ".claude/skills/explainer/scripts",
+          ".claude/skills/doc-rules/scripts"):
     sys.path.insert(0, str(ROOT / d))
 import textcheck  # noqa: E402
 import lint_slides as lint  # noqa: E402
 import verbosity  # noqa: E402
 import check_script  # noqa: E402
 import scriptmd  # noqa: E402
+import check_text  # noqa: E402
 
 CASES = ROOT / "tests/fixtures/rule_cases.md"
 USER = ROOT / "tests/fixtures/user_ng_words.md"
@@ -83,10 +85,23 @@ def text_rules(sentence: str) -> list[tuple[str, str]]:
     return [(i.severity, i.rule) for i in lint.check_text(d / "sheet.md", ng_for("text"))]
 
 
+PR_TITLE = "一覧の並び順を受付日の新しい順にする"
+PR_BODY = "## 何を変えたか\n\n{sentence}\n\n## 確認したこと\n\nテストを実行し、42件が通った。\n"
+
+
+def pr_rules(sentence: str) -> list[tuple[str, str]]:
+    return [(f.severity, f.rule) for f in check_text.check_pr(PR_TITLE, PR_BODY.format(sentence=sentence), ng_for("pr"))]
+
+
+def pr_title(sentence: str) -> list[tuple[str, str]]:
+    body = PR_BODY.format(sentence="一覧の並び順を、受付日の新しい順にした。")
+    return [(f.severity, f.rule) for f in check_text.check_pr(sentence.rstrip("。"), body, ng_for("pr"))]
+
+
 # 文書の種類 → その種類の本物の検査で、1文から出た (重さ, 規則) を返す関数の並び（文を置く場所ごと）。
 # 種類を足したら、ここにも足す
 ADAPTERS = {"slides": [slides_rules], "design-doc": [design_rules, design_cell, design_heading],
-            "script": [script_rules], "text": [text_rules]}
+            "script": [script_rules], "pr": [pr_rules, pr_title], "text": [text_rules]}
 
 
 def load_cases() -> list[dict]:
@@ -151,8 +166,11 @@ class Dictionary(unittest.TestCase):
 
     def test_scoped_words_apply_only_to_their_doc_type(self):
         """囲みに種類を書いた語は、その種類の文書だけに効く。`*` は全部。書かない囲みは今までどおり。"""
-        line = "返事だけの禁句と、全部の禁句がある。"
+        line = "返事だけの禁句と、全部の禁句と、公開しない社名がある。"
         self.assertEqual(sorted(r for _, r in text_rules(line)), ["banned-word", "banned-word"])
+        # PR Description は、台帳では「使わないと決めた語」が効かない種類。pr か * と書いた語だけが block になる
+        self.assertEqual([x for x in pr_rules("使わない語と、" + line) if x[1] == "banned-word"],
+                         [("block", "banned-word"), ("block", "banned-word")])
         self.assertEqual([r for _, r in slides_rules(line) if r == "banned-word"], ["banned-word"])   # `*` の語だけ
         self.assertEqual([r for _, r in design_rules(line) if r == "banned-word"], ["banned-word"])
 

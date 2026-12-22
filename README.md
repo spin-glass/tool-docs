@@ -4,6 +4,7 @@
 映して話す発表と配って読む資料は Quarto のスライド（`slides`・`design-doc` スキル、`decks/`）、1人で見て聞く解説動画は Remotion（`explainer` スキル、`videos/`）。
 どちらも「聞き手・してほしいこと・長さの確認 → 骨子の承認 → 本文 → 検査と、別のコンテキストの読み手による検収」の順で作り、Stop hook が検査に通らないまま終わらせない。
 色・書体・語の検査・画面の決まり・検収の照合は、2つの作り方で同じもの（`shared/`）を使う。
+そのほかの文書（PR Description など）は `doc-rules` スキルで、決まりと検査を当てる。どの言葉の規則がどの種類の文書に効くかは、決まりの台帳 `shared/rules.md` の1枚の表で持つ。
 スライドは Quarto のまま続け、Remotion は解説動画だけに使う（本人の決定 2026-12-15）。比較用の動画で分かりやすくなったのは道具ではなく画面の作り方（1文1変化・話している所を指す・問いといまどこかとまとめ）で、同じ決まりを Quarto の部品と lint で当てられたため。
 
 **公開ページ（Cloudflare）**: https://tool-slides.toshihiro-engineer.workers.dev （作ったデッキの一覧。revealjs・PDF・pptx）
@@ -25,23 +26,29 @@ claude   # 「/explainer 〜の解説動画を作って」
 | 映して話す発表 | 話し手がいる | Quarto（revealjs）。画面の決まり（`shared/screen_rules.md`）を部品と lint で当てる | `decks/`・`slides` |
 | 配って読む資料・設計書 | 1人で読む | Quarto（PDF・pptx）＋設計書（Markdown） | `decks/`・`slides`・`design-doc` |
 | 解説動画 | 1人で見て聞く。止めて質問できない | Remotion。話す語の瞬間に画面を変える | `videos/`・`explainer` |
+| PR Description など、そのほかの文書 | レビューする人・あとで履歴を読む人 | 決まり（何を変えたか・なぜ・確認したこと・確認していないこと・影響）に合わせて書き、`gh pr create` の前に検査する | `doc-rules` |
 
 ### どのプロジェクトからでも使えるようにする
 
-`slides`・`design-doc`・`explainer` をユーザーレベルのスキルとして入れる。
+このリポジトリのスキルとエージェントを、ユーザーレベル（`~/.claude/skills`・`~/.claude/agents`）へリンクで入れる。
 リンクなので、このリポジトリを直せばそのまま反映される（スクリプトはリンクの先から `shared/` を読むので、コピーでは動かない）。
 
 ```sh
-mkdir -p ~/.claude/skills
-ln -s "$PWD/.claude/skills/slides"     ~/.claude/skills/slides
-ln -s "$PWD/.claude/skills/design-doc" ~/.claude/skills/design-doc
-ln -s "$PWD/.claude/skills/explainer"  ~/.claude/skills/explainer
-ln -s "$PWD/.claude/skills/measurement-integrity" ~/.claude/skills/measurement-integrity
-for s in japanese-tech-writing cognitive-rhythm-writing argument-gap-edit; do ln -s "$PWD/.claude/skills/$s" ~/.claude/skills/$s; done
-mkdir -p ~/.claude/agents
-ln -s "$PWD/.claude/agents/doc-reviewer.md" ~/.claude/agents/doc-reviewer.md
-ln -s "$PWD/.claude/agents/slide-reader.md" ~/.claude/agents/slide-reader.md
-ln -s "$PWD/.claude/agents/slide-glance.md" ~/.claude/agents/slide-glance.md
+scripts/link_skills.sh             # 全部のスキルとエージェント。何度走らせてもよい
+scripts/link_skills.sh doc-rules   # 名前を指定して、要るものだけ
+scripts/link_skills.sh --list      # 今の状態を見るだけ
+```
+
+同じ所を指すリンクはそのままにし、別のものがある名前は触らずに表示する。外すときは、そのリンクを `rm` する。
+新しいスキルが足されたとき（最近では `doc-rules`）は、もう一度走らせるとその分だけリンクされる。
+
+**PR Description の決まりを、ほかのリポジトリで書くときにも使う**: `doc-rules` をリンクしておくと、どのリポジトリでも
+`gh pr create` の前にこのスキルが使われ、スキルを呼んだセッションではフックが本文を検査する（block があれば止まる）。
+リポジトリの側に置くファイルは無いので、設定を足せないリポジトリでも使える。スキルを呼ばないセッションでも必ず検査したい端末では、
+`~/.claude/settings.json` に次のフックを足す（足さなければ、検査が走るかはスキルが呼ばれるかどうかで決まる）。
+
+```json
+{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"f=\"$HOME/.claude/skills/doc-rules/scripts/pr_hook.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"","timeout":15}]}]}}
 ```
 
 `measurement-integrity` は、数値を資料に載せる前に「解きたい問題 → 指標 → データ → 出所」の対応を検査し、対応が取れないときは数値を出さずに止めるスキル（Unlicense。`.claude/skills/measurement-integrity/LICENSE`）。
@@ -85,6 +92,8 @@ Devin は互換として `~/.claude/skills/` を読むので、上のリンク�
 | PDF（画面と同じ見た目） | `.claude/skills/slides/scripts/render_check.sh decks/<name> --pdf` → `decks/<name>/<name>.pdf`（検収した PNG をまとめる。縦にスクロールする枚は全体を撮った `slide-NN.full.png` をそのページにする） |
 | 出力 | `QUARTO_PYTHON=.venv/bin/python quarto render decks/<name>/index.qmd`（`--to revealjs` / `pptx` / `beamer`） |
 | 群ごとに画像を並べた図を作る | `.venv/bin/python .claude/skills/slides/scripts/imgfig.py groups --table table.csv --thumbs thumbs/ --by true,pred --out groups.png`（ほかに `matrix`、閾値用の `moved`） |
+| PR Description の検査（題と本文の形と語） | `python3 .claude/skills/doc-rules/scripts/check_text.py --type pr --title "題" 本文.md`（`-` で標準入力。決まりは `references/pr.md`） |
+| そのほかの文の語の検査（シートの見出し・返事の下書き） | `python3 .claude/skills/doc-rules/scripts/check_text.py 説明.md`（`lint_slides.py --text` と同じ） |
 | 設計書の検査（章参照・章ごとの図・Mermaid を PNG に） | `python3 .claude/skills/design-doc/scripts/check_doc.py --render decks/<name>/design/<doc>.md` → `design/_check/<doc>-fig-NN.png` |
 | 設計書の削除候補の一覧（原文に使う） | `python3 .claude/skills/design-doc/scripts/check_doc.py --candidates decks/<name>/design/_source/<doc>.md` |
 | 設計書の構造（章ごとの読む字数・表の割合・型・参照と、前置き・引く表の位置・同じ型の連続・未決の位置の warning） | `python3 .claude/skills/design-doc/scripts/check_doc.py --structure decks/<name>/design/_source/<doc>.md` |
@@ -161,6 +170,7 @@ decks/<yyyy-mm-dd>-<name>/index.qmd   1発表 = 1フォルダ
 .claude/skills/slides/            スキル本体・規約・例・NG辞書・lint・スクショ・画像の図（imgfig.py）・型の図（figs.py）
 .claude/skills/slides/scripts/send_feedback.py  不具合・改善点を作者に送る（認証なし。手順は references/feedback.md）
 .claude/skills/design-doc/        設計書と確認型スライド: 主張の表（claims.py）・設計書の検査（check_doc.py）・規約・雛形
+.claude/skills/doc-rules/         そのほかの文書（PR Description など）：種類ごとの決まり（references/）・検査（check_text.py）・gh pr create の前のフック（pr_hook.py）
 .claude/skills/measurement-integrity/  数値が主張を支えているかの検査（問題・指標・データ・出所の対応と、止める条件）
 .claude/skills/japanese-tech-writing/ ・cognitive-rhythm-writing/ ・argument-gap-edit/  日本語の技術文書の文章規範・緩急の設計・論証の筋の点検（Unlicense）
 .claude/agents/doc-reviewer.md    検算レビュー用のサブエージェント（案件の観点は呼び出し時にパスで渡す）
@@ -170,6 +180,7 @@ decks/<name>/claims.csv, design/  （設計書の案件のみ）主張の表と�
 decks/_template_confirm/          確認型スライドの雛形（kind: confirm）
 decks/<name>/prepare.py, data/    （画像のデッキのみ）前処理と、その結果のスコア・サムネイル・出典
 scripts/publish.sh, wrangler.jsonc  全デッキを出力して Cloudflare に公開
+scripts/link_skills.sh            スキルとエージェントをユーザーレベルへリンクする（ほかのリポジトリから使うため）
 shared/                           スライドと解説動画で共有する仕組み：語の検査・前段の項目・検収の照合・Stop hook・画面の決まり（README.md に一覧）
 shared/rules.md                   決まりの台帳：どの規則がどの種類の文書（スライド・設計書・台本・そのほかの文）に、どの重さで効くか
 filters/progress.lua              YAML の progress: true で、章の番号と右上の進み具合（いまどこか）
