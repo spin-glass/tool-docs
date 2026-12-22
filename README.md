@@ -171,10 +171,12 @@ decks/_template_confirm/          確認型スライドの雛形（kind: confirm
 decks/<name>/prepare.py, data/    （画像のデッキのみ）前処理と、その結果のスコア・サムネイル・出典
 scripts/publish.sh, wrangler.jsonc  全デッキを出力して Cloudflare に公開
 shared/                           スライドと解説動画で共有する仕組み：語の検査・前段の項目・検収の照合・Stop hook・画面の決まり（README.md に一覧）
+shared/rules.md                   決まりの台帳：どの規則がどの種類の文書（スライド・設計書・台本・そのほかの文）に、どの重さで効くか
 filters/progress.lua              YAML の progress: true で、章の番号と右上の進み具合（いまどこか）
 videos/                           解説動画（Remotion。Node はこの中に閉じる）：共通の部品 src/parts、1本＝1フォルダ（script.md・Scenes.tsx・timeline.json）
 .claude/skills/explainer/         解説動画のスキル：台本の検査（check_script.py）・声と語の時刻（tts.py）・検収（check_video.sh・asr.py）
 tests/                            lint・imgfig・figs・send_feedback・shared・画面の決まり・解説動画のテスト、lint が block すべき違反サンプル（fixtures/）
+tests/fixtures/rule_cases.md      規則ごとの事例（直す前の文・直した後の文）。台帳と検査の動きが合っているかを test_rule_cases.py が見る
 ```
 
 ## Stop hook
