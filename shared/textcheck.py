@@ -22,7 +22,7 @@ REPO = Path(__file__).resolve().parent.parent
 NG_WORDS_FILE = REPO / ".claude" / "skills" / "slides" / "references" / "ng_words.md"
 USER_NG_FILE = Path(os.environ.get("TOOL_SLIDES_NG_WORDS") or Path.home() / ".config" / "tool-slides" / "ng_words.md")
 RULES_FILE = REPO / "shared" / "rules.md"          # 決まりの台帳（文書の種類 × 規則）
-SCOPED = "@scoped"                                 # フェンスに種類を書いた語の置き場（ng["banned@scoped"]）
+SCOPED = "@scoped"                                 # フェンスに種類を書いた語を入れておく所（ng["banned@scoped"]）
 FENCE_RE = re.compile(r"^```ng:(\w+)(?:[ \t]+(\S.*?))?\s*$")
 
 COMMENT_RE = re.compile(r"<!--.*?-->", re.S)

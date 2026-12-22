@@ -144,7 +144,7 @@ def check(doc_type: str, text: str, title: str | None, ng: dict) -> list[Finding
 
 
 def dictionary_notes(doc_types: dict) -> list[str]:
-    """利用者ごとの辞書の囲みに、台帳に無い種類が書かれていたら知らせる（書き間違いでその語が効かなくなるため）。"""
+    """利用者ごとの辞書の囲みに、台帳に無い種類が書かれていたら表示する（書き間違いでその語が効かなくなるため）。"""
     notes = []
     for ln, cls, scope in textcheck.fence_scopes(textcheck.USER_NG_FILE):
         unknown = scope - set(doc_types) - {"*"}

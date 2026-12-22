@@ -43,13 +43,13 @@ fi
 
 echo "== 聞き取り（_check/asr.md）"
 if [ "$asr" = 0 ]; then
-  echo "飛ばした（--no-asr）。読み違いは確かめていない"
+  echo "飛ばした（--no-asr）。読み違いは確認していない"
 elif [ ! -f "$videos/public/$id/narration.wav" ]; then
   echo "飛ばした（声が無い。npm run tts -- $id）"
 elif [ "$(uname -sm)" != "Darwin arm64" ]; then
   echo "飛ばした（mlx-whisper は Apple Silicon の Mac だけ）"
 else
-  uv run -q --no-project --python 3.12 --with mlx-whisper==0.4.3 python -I "$here/asr.py" "$dir" || echo "聞き取りが失敗した（上の出力）。読み違いは確かめていない"
+  uv run -q --no-project --python 3.12 --with mlx-whisper==0.4.3 python -I "$here/asr.py" "$dir" || echo "聞き取りが失敗した（上の出力）。読み違いは確認していない"
 fi
 
 echo "== 検収の記録"
