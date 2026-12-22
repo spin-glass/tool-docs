@@ -30,7 +30,7 @@ class Fixtures(unittest.TestCase):
                      "budget", "body-chars", "title-length", "title-missing"):
             self.assertIn(rule, blocks)
         warnings = rules("violations.qmd", "warning")
-        for rule in ("hedge", "hedge-density", "buzzword"):
+        for rule in ("hedge", "hedge-density", "buzzword", "preface"):
             self.assertIn(rule, warnings)
 
     def test_bullets_counted_per_column(self):
@@ -461,6 +461,18 @@ class FeedbackRules(unittest.TestCase):
         self.assertIn(("warning", "audience-unseen"), self.found(self.slide("直す所", "前回の形で一部を直す")))
         self.assertIn(("warning", "audience-unseen"), self.found(self.slide("直す所", "4/10 の一覧から数えた")))
         self.assertNotIn(("warning", "audience-unseen"), self.found(self.slide("直す所", "注文の一覧の日付を直す")))
+
+    def test_a_preface_that_describes_the_deck(self):
+        """資料の中身を説明する前置き。決まりの文（style_guide.md）は前からあったが、同じ指摘が出た。"""
+        hit = ("warning", "preface")
+        self.assertIn(hit, self.found(self.slide("照合の流れ", "この資料は、請求書の受付から支払いまでの流れを説明します")))
+        self.assertIn(hit, self.found(self.slide("照合の流れ", "本資料では4月の検査の結果を報告する。")))
+        self.assertIn(hit, self.found(self.slide("照合の流れ", "この発表では3つの案を紹介します")))
+        self.assertNotIn(hit, self.found(self.slide("照合の流れ", "請求書の受付から支払いまでは、3つの手順で進む")))
+        self.assertNotIn(hit, self.found(self.slide("配る資料", "この資料は営業の担当者が顧客に説明する際に使う")))   # ほかの資料を指す文
+        self.assertNotIn(hit, self.found(self.slide("書き方", "「この資料は〜を説明します」とは書かない")))            # 語の引用
+        notes = self.slide("照合の流れ", "受付から支払いまでは3つの手順で進む") + "\n::: {.notes}\nこの資料は、照合の流れを説明します。\n:::\n"
+        self.assertNotIn(hit, self.found(notes))                                                                     # 話す文は notes に書ける
 
     def test_coined_names_need_a_terms_line(self):
         body = self.slide("結果", "P群は表Bより誤りが少ない")

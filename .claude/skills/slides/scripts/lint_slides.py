@@ -54,8 +54,8 @@ import acceptance as _accept  # noqa: E402
 import brief  # noqa: E402
 import stophook  # noqa: E402
 import textcheck  # noqa: E402
-from textcheck import (ASK_DECIDE_RE, BACKREF_RE, COINED_RE, COMMENT_RE, QUOTE_RE, WORDING_HINT,  # noqa: E402,F401
-                       strip_md, zen_len)
+from textcheck import (ASK_DECIDE_RE, BACKREF_RE, COINED_RE, COMMENT_RE, PREFACE_RE, QUOTE_RE,  # noqa: E402,F401
+                       WORDING_HINT, strip_md, zen_len)
 
 NG_WORDS_FILE = textcheck.NG_WORDS_FILE
 
@@ -1343,6 +1343,13 @@ def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | Non
                 if m:
                     issues.append(Issue("warning", ln, s, "audience-unseen",
                                         f"`{m.group(0)}`。聞き手はそれを見たか。見ていなければ、指している中身を書く"))
+                    break
+            for ln, t in unquoted:
+                m = PREFACE_RE.search(t)
+                if m:
+                    issues.append(Issue("warning", ln, s, "preface",
+                                        f"資料の中身を説明する前置き `{m.group(0)}`。削って、この枚で言うことから書く"
+                                        "（話す文なら `::: {.notes}` へ）"))
                     break
             coined = list(dict.fromkeys(m.group(0) for _, t in unquoted for m in COINED_RE.finditer(t)
                                         if m.group(0).replace(" ", "") not in allowed_terms))
