@@ -62,6 +62,10 @@ class Brief(unittest.TestCase):
         rules = [r for _, _, r, _ in brief.check(meta, (), NG, self.MISSING, minutes_integer=False)]
         self.assertNotIn("gate-minutes", rules)              # 動画の長さは 1.5 分を許す
 
+    def test_audience_scope_is_read_from_any_document(self):
+        self.assertEqual(brief.audience_scope("# 題\n\n<!-- audience-scope: outside -->\n"), "outside")
+        self.assertEqual(brief.audience_scope("# 題\n\n<!-- audience: 経理部 -->\n"), "")
+
     def test_reapprovals_need_words_and_date(self):
         text = "<!-- reapproved: 本人「場面を足して」 2026-12-14 -->\n<!-- reapproved: OK -->"
         self.assertEqual(brief.reapprovals(text), {"本人「場面を足して」 2026-12-14"})

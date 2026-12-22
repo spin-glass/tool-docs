@@ -119,7 +119,7 @@ DIV_CLOSE_RE = re.compile(r"^\s*(:{3,})\s*$")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 HR_RE = re.compile(r"^\s*(-{3,}|\*{3,}|_{3,})\s*$")
 BULLET_RE = re.compile(r"^\s*([-*+]|\d+[.)])\s+\S")
-META_RE = re.compile(r"<!--\s*(audience-knows|audience-cares|audience-does|audience|purpose|action|minutes|budget|status|decided-by|kind|asks|terms|pace|undecided)"
+META_RE = re.compile(r"<!--\s*(audience-knows|audience-cares|audience-does|audience-scope|audience|purpose|action|minutes|budget|status|decided-by|kind|asks|terms|pace|undecided)"
                      r"\s*:\s*(.*?)\s*-->")
 IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)[^)]*\)")
 PLOT_RE = re.compile(r"\b(plt|imgfig|figs|archfig|sns|px|go|alt|motion|parts)\.\w|\.plot\(|\.savefig\(")
@@ -149,6 +149,29 @@ RATIO_RE = re.compile(r"\d(?:\.\d+)?\s*(?:[%％]|割|ポイント|pt\b)|\d+(?:\.
 DENOM_RE = re.compile(r"\d[\d,]*\s*(?:件|枚|人|社|回|個|行|本|台|店|名|通|問|票|例|日|週|か月|ヶ月|年)\s*(?:中|のうち|から)|"
                       r"全\s*\d|計\s*\d|[Nn]\s*[=＝]\s*\d|\d\s*/\s*\d")
 AUDIENCE_FIELDS = ("audience-knows", "audience-cares", "audience-does")
+# 聞き手が書き手のチームの外にいるデッキ（<!-- audience-scope: outside -->）の、出典の行に残った社内向けの出典（受信箱 #23）。
+# 出典の行を1件ずつに分け（SOURCE_SPLIT_RE）、聴衆が開ける出典（PUBLIC_REF_RE）の件は見ない。社内の文書の名前（INTERNAL_DOC_RE）が
+# ある件は、公開の出典の印があっても見る
+SOURCE_SPLIT_RE = re.compile(r"[、。；;｜|\n]|\s/\s")
+INTERNAL_DOC_RE = re.compile(r"要件定義|要件一覧|基本設計|詳細設計|設計書|社内")
+PUBLIC_REF_RE = re.compile(
+    r"https?://|(?<![A-Za-z])(?:(?i:doi|arxiv|isbn|issn|pmid)(?![A-Za-z])|et al(?![A-Za-z])|"
+    r"(?:ISO|IEC|IEEE|JIS|RFC|NIST|FIPS|ANSI|ETSI|ITU|ECMA|W3C|WCAG|OWASP|GDPR|CVE|CWE|FOMC)(?![A-Za-z]))|"
+    r"[A-Z][A-Za-z'’-]+,?\s*[（(]?(?:19|20)\d{2}(?![-/年\d])|"                          # Bezos 2004・COLM 2024（日付は除く）
+    r"(?:法律|政令|省令|条例|白書|(?<![方手用技作製語文解療])法)\s*(?:第\s*\d|§)|"
+    r"(?:総務|経済産業|厚生労働|文部科学|財務|法務|国土交通|農林水産|環境|外務|防衛)省|内閣府|"
+    r"(?:金融|デジタル|特許|国税|気象|消費者)庁|日本銀行|日銀|国会|審議会")
+MEETING = (r"(?:打ち?合わ?せ|ミーティング|(?<![A-Za-z])MTG|定例(?:会議)?(?!会|記者)|議事録|"
+           r"(?:(?<![一-龥])|(?<=進捗)|(?<=部内)|(?<=課内)|(?<=社内))会議)")
+DAY = r"(?<!\d)(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}/\d{1,2}|(?:\d{1,2}月)?\d{1,2}日)(?![間\d])"
+INTERNAL_REF_RES = (
+    re.compile(r"§\s*\d*(?:\.\d+)*"),
+    re.compile(r"(?<![A-Za-z0-9-])[A-Z]{1,5}-\d+(?:-\d+)*(?![\dA-Za-z])"),                    # REQ-03・D-01
+    re.compile(r"(?:要件定義|要件一覧|基本設計|詳細設計|設計書|仕様書|手順書|議事録)[^\d]{0,6}\d+(?:\.\d+)*\s*[章節項](?!目)"),
+    re.compile(rf"{DAY}.{{0,12}}?{MEETING}|{MEETING}.{{0,6}}?{DAY}"),
+)
+# 番号の形をした、公開の名前（モデル・データ・方式・病名）
+PUBLIC_NUMBERED_RE = re.compile(r"(?:GPT|COVID|UTF|SHA|AES|CIFAR|VGG|YOLO|GLM|SP|HTTP|TLS|USB)-\d")
 USER_NG_FILE = textcheck.USER_NG_FILE   # 利用者ごとの辞書（テストはここを差し替える）
 # 枚ごとの「持ち帰る一言」と「目が行く所1つ」（骨子の段で書く。PNG だけを見た読み手の一言と比べる）
 TAKEAWAY_RE = re.compile(r"<!--\s*takeaway\s*:\s*(.*?)\s*-->")
@@ -205,6 +228,7 @@ REAPPROVED_RE = brief.REAPPROVED_RE
 ACTION_CHOICE_RE = re.compile(r"選ぶ|選択|選んで|選定|採否|どれを|どちらを|判断する|承認する")
 # 枚ごとの標本（分母）: 見出しの属性 {denominator="人手で分類し直した写真"}
 DENOMINATOR_RE = re.compile(r"\bdenominator\s*=\s*\"([^\"]*)\"")
+SOURCE_SPAN_END_RE = re.compile(r"\]\{[^}\]]*?\.source\b[^}]*\}")
 SOURCE_SPAN_RE = re.compile(r"\[[^\]]*\]\{[^}]*\.source\b[^}]*\}")
 # 本文・見出し・div で使うクラス（{.e1} など）。テーマに定義が無いと、書いても見た目が変わらず素通りする
 ATTR_BLOCK_RE = re.compile(r"\{([^{}]*)\}")
@@ -1041,6 +1065,11 @@ def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | Non
     if "pace" in deck.meta and deck.meta["pace"][1] not in PACES:
         issues.append(Issue("block", deck.meta["pace"][0], None, "gate-pace",
                             f"pace は quick（急ぎ。止めるのは {'・'.join(QUICK_BLOCKS)} だけ）か careful（既定）: {deck.meta['pace'][1]!r}"))
+    if "audience-scope" in deck.meta and deck.meta["audience-scope"][1] not in brief.AUDIENCE_SCOPES:
+        issues.append(Issue("block", deck.meta["audience-scope"][0], None, "gate-scope",
+                            "audience-scope は outside（聞き手が書き手のチームの外）だけ。内なら書かない: "
+                            f"{deck.meta['audience-scope'][1]!r}"))
+    issues += check_outside_sources(deck)
     title_limit = LIMITS["confirm_title_chars_block"] if confirm else LIMITS["title_chars_block"]
     title_style = str(deck.front.get("title-style", "")).strip().strip("\"'")
     if not title_style:
@@ -1535,6 +1564,52 @@ def check_screen_rules(deck: Deck) -> list[Issue]:
     return issues
 
 
+def source_texts(s: Slide) -> list[tuple[int, str]]:
+    """出典の行の文（行番号, Markdown のまま）。`::: {.source}` の中の行と、`[…]{.source}` の [] の中（コードのセルが組む文も）。"""
+    out = []
+    for ln, raw in s.body + [(s.line, line) for _, c in s.cells for line in c.splitlines()]:
+        if ".source" in s.body_div.get(ln, (0, ""))[1]:
+            out.append((ln, raw))
+            continue
+        for m in SOURCE_SPAN_END_RE.finditer(raw):
+            depth, i = 1, m.start()                  # 対になる [ まで戻る（中にリンクがあってもよい）
+            while i > 0 and depth:
+                i -= 1
+                depth += {"]": 1, "[": -1}.get(raw[i], 0)
+            out.append((ln, raw[i + 1:m.start()] if not depth else raw[:m.start()]))
+    return out
+
+
+def internal_refs(raw: str) -> list[str]:
+    """出典の行の文から、社内向けの出典（§・文書や節の番号・打ち合わせの日付）を拾う。聴衆が開ける出典の件は見ない。"""
+    found: list[str] = []
+    public = False
+    for entry in SOURCE_SPLIT_RE.split(COMMENT_RE.sub("", INLINE_CODE_RE.sub("", raw))):
+        if not (public and entry.lstrip().startswith("§")):       # 「RFC 9110 §3、§4」の §4 は、前の件の続き
+            public = bool(PUBLIC_REF_RE.search(entry)) and not INTERNAL_DOC_RE.search(entry)
+        if public:
+            continue
+        text = strip_md(entry)
+        found += [m.group(0).strip() for rx in INTERNAL_REF_RES for m in rx.finditer(text)
+                  if not PUBLIC_NUMBERED_RE.match(m.group(0))]
+    return list(dict.fromkeys(found))
+
+
+def check_outside_sources(deck: Deck) -> list[Issue]:
+    """聞き手がチームの外にいるデッキだけ、出典の行に残った社内向けの出典を warning にする（付録の枚も見る）。"""
+    if deck.meta.get("audience-scope", (0, ""))[1] != "outside":
+        return []
+    issues = []
+    for s in deck.slides:
+        hits = [(ln, h) for ln, raw in source_texts(s) for h in internal_refs(raw)]
+        if hits:
+            words = "、".join(list(dict.fromkeys(h for _, h in hits))[:4])
+            issues.append(Issue("warning", hits[0][0], s, "source-internal",
+                                f"出典の行に、チームの外の聞き手が開けない出典（{words}）。聞き手が開ける出典か、知っている資料の名前だけを"
+                                "書き、文書や節の番号・打ち合わせの日付は `<!-- evidence: … -->` か ::: notes に移す"))
+    return issues
+
+
 def motion_of(deck: Deck) -> str:
     """YAML の motion（書かなければ既定の true）。YAML の真偽値は大文字でもよいので小文字にそろえる。"""
     return str(deck.front.get("motion", "")).strip().strip("\"'").lower() or "true"
@@ -1589,6 +1664,9 @@ def standalone_texts(deck: Deck) -> list[tuple[Slide, str]]:
     fields = [("聴衆", "audience"), ("聴衆が見たもの・使う語", "audience-knows"), ("聴衆の関心", "audience-cares"),
               ("聴衆がこの資料ですること", "audience-does"), ("聴衆の目的", "purpose")]
     header = [f"<!-- {label}: {deck.meta[key][1]} -->" for label, key in fields if key in deck.meta]
+    scope = deck.meta.get("audience-scope", (0, ""))[1]
+    if scope in brief.AUDIENCE_SCOPES:
+        header.append(f"<!-- 聴衆の範囲: {scope}（{brief.AUDIENCE_SCOPES[scope]}） -->")
     out = []
     for s in deck.slides:
         if s.appendix or not has_content(s):
