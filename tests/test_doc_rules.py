@@ -185,6 +185,18 @@ class Hook(unittest.TestCase):
         self.assertEqual(self.decide("gh pr edit 12 --add-label bug"), (0, ""))
         self.assertEqual(self.decide('gh pr edit 12 --title "修正"'), (0, ""))       # 題だけの変更は見ない
 
+    def test_relative_body_file_after_cd(self):
+        """`cd <フォルダ> && gh pr create --body-file 本文.md` の相対パスは、cd の先から読む（フックの cwd はセッションの場所）。"""
+        sub = self.dir / "repo with space"
+        sub.mkdir()
+        (sub / "body.md").write_text("", encoding="utf-8")
+        for cd in (f'cd "{sub}"', f"cd '{sub}'", "cd 'repo with space'"):
+            with self.subTest(cd=cd):
+                code, msg = self.decide(f'{cd} && git push -q && gh pr create --title "一覧を直す" --body-file body.md')
+                self.assertEqual(code, 2, msg)
+                self.assertIn("pr-empty", msg)
+        self.assertEqual(self.decide('cd "$REPO" && gh pr create --title "一覧を直す" --body-file body.md'), (0, ""))
+
     def test_unreadable_forms_pass(self):
         for cmd in ("gh pr create --fill", "gh pr create --web", 'gh pr create --title "$T" --body "$BODY"',
                     "gh pr create --title x --body-file -", "gh pr create --title x --body-file no-such-file.md"):

@@ -4,6 +4,7 @@
 入力は標準入力の JSON（tool_name・tool_input.command・cwd・session_id）。
 - Bash の `gh pr create`・`gh pr edit` でなければ何もしない（終了コード 0）。
 - 題も本文も読めない形（--fill・--web・本文が標準入力・題だけの edit など）は止めない。
+- 本文のファイルの相対パスは、同じコマンドの中の `cd <フォルダ> &&` のあとなら、そのフォルダから読む。
 - block があれば終了コード 2 で止め、理由を標準エラーに書く（Claude に返る）。
 - warning だけなら、同じ題と本文での1回目だけ止めて知らせ、2回目は通す（直さない理由があるときに進めるように）。
 - フック自身の失敗では止めない（何も出さずに終了コード 0）。
@@ -26,6 +27,7 @@ GH_PR_RE = re.compile(r"(?:^|[\s;&|(])gh\s+pr\s+(create|edit)\b")
 HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n[ \t]*\2\b", re.S)
 STOP_TOKENS = {"&&", "||", ";", "|", "&"}
 UNEXPANDED_RE = re.compile(r"\$\{?\w+\}?")
+CD_RE = re.compile(r"(?:^|&&|;)\s*cd\s+(\"[^\"]+\"|'[^']+'|[^\s;&|]+)\s*(?=&&|;)")
 SEEN_DIR = Path(tempfile.gettempdir()) / "doc-rules-pr-hook"
 
 
@@ -34,11 +36,21 @@ def heredoc(text: str) -> str | None:
     return m.group(3) if m else None
 
 
+def working_dir(before: str, cwd: Path) -> Path:
+    """gh の前に `cd <フォルダ> &&` があれば、そのフォルダ（本文のファイルの相対パスは、そこから読む）。"""
+    for m in CD_RE.finditer(before):
+        d = Path(m.group(1).strip("\"'")).expanduser()
+        if not UNEXPANDED_RE.search(str(d)):
+            cwd = d if d.is_absolute() else cwd / d
+    return cwd
+
+
 def parse(command: str, cwd: Path) -> tuple[str | None, str | None]:
     """コマンドから (題, 本文) を取り出す。読めないものは None。"""
     m = GH_PR_RE.search(command)
     if not m:
         return None, None
+    cwd = working_dir(command[:m.start()], cwd)
     rest = command[m.end():]
     title = body = None
     try:
