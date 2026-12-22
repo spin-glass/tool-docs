@@ -32,6 +32,7 @@
 | asks-decision | 読み手に決めさせる言い方 | `textcheck.py` の正規表現 | warning | block | — | ○ | — | ○ | 受信箱 #16 | 有効 |
 | audience-unseen | 聞き手が見たか分からない資料への参照 | `textcheck.py` の正規表現 | warning | ○ | — | ○ | — | ○ | 受信箱 #16 | 有効 |
 | coined-term | 作り手が付けた呼び名 | `textcheck.py` の正規表現 | warning | ○ | 独自 | ○ | — | ○ | 受信箱 #16 | 有効 |
+| preface | 資料の中身を説明する前置き（「この資料は〜を説明します」） | `textcheck.py` の正規表現 | warning | ○ | 独自 | — | — | — | 受信箱 #16 | 有効 |
 | filler | 一般論・文書についての前置き・言わなくても通じること | `design-doc` の `ng_doc.md` | warning | — | 独自 | — | — | — | 設計書への指摘（2026-10） | 有効 |
 
 辞書は `.claude/skills/slides/references/ng_words.md`（語の一覧。1行1正規表現）と、利用者ごとの辞書
