@@ -509,6 +509,72 @@ class FeedbackRules(unittest.TestCase):
         self.assertEqual(rules, [("block", "banned-word", 2), ("warning", "tone", 3), ("warning", "audience-unseen", 3)])
 
 
+class AudienceScope(unittest.TestCase):
+    """聞き手が書き手のチームの外にいるデッキ（audience-scope: outside）だけ、出典の行の社内向けの出典を warning で出す（受信箱 #23）。"""
+
+    HEAD, found, slide = FeedbackRules.HEAD, FeedbackRules.found, FeedbackRules.slide
+    OUTSIDE = "<!-- audience-scope: outside -->"
+    INTERNAL = ("要件定義 §2.2", "評価方法 §3", "REQ-03", "設計 D-01・S-12", "DOC-2030-013", "基本設計の3章",
+                "12/3 の打ち合わせの資料", "3日の打合せ", "打ち合わせ（12月3日）", "2030-12-03 定例の議事録", "進捗会議 12/3",
+                "2030年4月10日の運用チームとの打ち合わせ", "要件定義 §2.2（RFC 9110 を参照）", "Zhang et al., 2024；要件定義 §1.2")
+    PUBLIC = ("Zhang et al., 2024 §3.2", "Kleppmann 2017 第5章", "arXiv:2401.12345 §4", "[仕様](https://example.com/spec) §4.7",
+              "RFC 9110 §15.5、§15.6", "ISO/IEC 27001:2022", "ISO-8859-1", "JIS X 8341-3:2016", "NIST SP 800-53", "WCAG 2.2 §1.4.3",
+              "出典はISO 8601", "CVE-2024-1234", "著作権法 §30", "令和6年版 情報通信白書 第3章", "規制改革推進会議（2030年5月10日）",
+              "日銀の定例会見 10/30", "GPT-4 と CIFAR-10", "UTF-8、SHA-256、COVID-19", "写真: Open Images V7（CC-BY-4.0）",
+              "出典：実験ログの集計（2週間）", "3日間の会議の記録", "`{python} f\"§{n}\"` 件")
+
+    def hits(self, source: str, extra: str) -> list[tuple[str, str]]:
+        return [f for f in self.found(self.slide("結果", f"誤りが減った\n\n{source}"), extra=extra) if f[1] == "source-internal"]
+
+    def test_internal_sources_warn_only_when_outside(self):
+        for ref in self.INTERNAL:
+            for source in (f"[{ref}]{{.source}}", f"::: {{.source}}\n{ref}\n:::"):
+                with self.subTest(source=source):
+                    self.assertEqual(self.hits(source, self.OUTSIDE), [("warning", "source-internal")])
+                    self.assertEqual(self.hits(source, ""), [])
+
+    def test_sources_the_audience_can_open_are_quiet(self):
+        for ref in self.PUBLIC:
+            with self.subTest(source=ref):
+                self.assertEqual(self.hits(f"[{ref}]{{.source}}", self.OUTSIDE), [])
+
+    def test_only_the_visible_source_line_is_checked(self):
+        for text in ("<!-- evidence: 要件定義 §2.2、12/3 の打ち合わせ -->", "::: {.notes}\n要件定義 §2.2\n:::", "本文の §2.2",
+                     "::: {.source}\n<!-- 要件定義 §2.2 -->\n実験ログの集計\n:::"):
+            with self.subTest(text=text):
+                self.assertEqual(self.hits(text, self.OUTSIDE), [])
+        cell = '```{python}\nMarkdown(f"[要件定義 §2.2、{n}件]{{.source}}")\n```'
+        self.assertEqual(len(self.hits(cell, self.OUTSIDE)), 1)                    # コードのセルが組む出典の行
+        self.assertEqual(len(self.hits("[[論文](https://example.com)、要件定義 §2.2]{.source}", self.OUTSIDE)), 1)
+
+    def test_one_warning_per_slide_and_the_appendix_is_checked(self):
+        body = self.slide("結果", "減った\n\n[要件定義 §2.2、REQ-03]{.source}\n\n[12/3 の打ち合わせ]{.source}")
+        body += "\n<!-- appendix -->\n\n" + self.slide("補足の表", "内訳\n\n[REQ-04]{.source}")
+        got = [f for f in self.found(body, extra=self.OUTSIDE) if f[1] == "source-internal"]
+        self.assertEqual(len(got), 2)
+
+    def test_unknown_value_blocks(self):
+        body = self.slide("結果", "減った")
+        self.assertIn(("block", "gate-scope"), self.found(body, extra="<!-- audience-scope: external -->"))
+        self.assertNotIn(("block", "gate-scope"), self.found(body, extra=self.OUTSIDE))
+        self.assertNotIn(("block", "gate-scope"), self.found(body))
+
+    def test_standalone_tells_the_reader(self):
+        for extra, want in ((self.OUTSIDE, True), ("", False)):
+            d = Path(tempfile.mkdtemp())
+            (d / "index.qmd").write_text(self.HEAD.format(extra=extra) + self.slide("結果", "減った"), encoding="utf-8")
+            text = lint.standalone_texts(lint.parse_deck(d / "index.qmd"))[0][1]
+            self.assertEqual("聴衆の範囲: outside（書き手のチームの外）" in text, want)
+
+    def test_committed_decks_and_templates_are_unchanged(self):
+        decks = [p for p in (ROOT / "decks").glob("*/*.qmd")]
+        self.assertTrue(any(p.parent.name == "_template" for p in decks))
+        for qmd in decks:
+            with self.subTest(deck=qmd.parent.name):
+                got = [i.rule for i in lint.check_deck(lint.parse_deck(qmd), NG)]
+                self.assertEqual([r for r in got if r in ("source-internal", "gate-scope")], [])
+
+
 class FeedbackRules2(unittest.TestCase):
     """受信箱 #16 の残り: 図の中の文字・1枚の要素の数・持ち帰る一言・人名・頼みごと・問い・相手次第の日付・目的・作業の理由。"""
 

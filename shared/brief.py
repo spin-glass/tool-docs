@@ -5,6 +5,7 @@
   audience  誰に（見たもの・ふだん使う語・関心）          action   見た・聞いたあとにしてほしいこと1つ
   minutes   持ち時間・長さ（分）                         status   ghost（骨子だけ。本文を書かない）／approved（骨子を本人が承認）
   decided-by 承認した人の原文と日付（本人「…」 YYYY-MM-DD） purpose  読み手・見る人が減らしたい手間、得たいもの
+デッキと設計書には、任意で <!-- audience-scope: outside --> を書ける（聞き手が書き手のチームの外。書かなければ今までどおり）。
 承認のあとで骨子を変えるときは、本人に承認を取り直して <!-- reapproved: 本人「…」 YYYY-MM-DD --> を書く（どちらも同じ）。
 """
 from __future__ import annotations
@@ -14,6 +15,8 @@ import subprocess
 from pathlib import Path
 
 STATUSES = ("ghost", "approved")
+AUDIENCE_SCOPES = {"outside": "書き手のチームの外"}
+AUDIENCE_SCOPE_RE = re.compile(r"<!--\s*audience-scope\s*:\s*(.*?)\s*-->")
 REAPPROVED_RE = re.compile(r"<!--\s*reapproved\s*:\s*(.*?)\s*-->", re.S)
 
 
@@ -37,6 +40,12 @@ def check(meta: dict[str, tuple[int, str]], required: tuple[str, ...], ng: dict[
     if "status" in meta and meta["status"][1] not in STATUSES:
         out.append(("block", meta["status"][0], "gate-status", f"status は {'/'.join(STATUSES)} のどれか: {meta['status'][1]!r}"))
     return out
+
+
+def audience_scope(text: str) -> str:
+    """文書に書かれた audience-scope の値（無ければ空）。設計書（check_doc.py）が読む。"""
+    m = AUDIENCE_SCOPE_RE.search(text)
+    return m.group(1) if m else ""
 
 
 def head_text(path: Path) -> str | None:

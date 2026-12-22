@@ -59,6 +59,7 @@ sys.path.insert(0, str(HERE))
 import claims as claims_mod  # noqa: E402
 import structure  # noqa: E402
 import verbosity  # noqa: E402
+import brief  # noqa: E402  （shared/。verbosity が読む lint_slides が sys.path に足す）
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 NUMBERED_RE = re.compile(r"^(\d+(?:\.\d+)*)\.?\s+")
@@ -630,7 +631,9 @@ def main() -> int:
         nw = sum(i.severity == "warning" for i in issues)
         for i in issues:
             print(i.fmt(f))
-        print(f"-- {f}: block {nb} / warning {nw}")
+        scope = brief.audience_scope(f.read_text(encoding="utf-8"))      # 読んで示すだけ（値で検査は変えない）
+        who = f" / 聞き手: {scope}（{brief.AUDIENCE_SCOPES.get(scope, '知らない値')}）" if scope else ""
+        print(f"-- {f}: block {nb} / warning {nw}{who}")
         if nb:
             worst = 2
     return worst

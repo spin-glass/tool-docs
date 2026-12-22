@@ -2,6 +2,7 @@
 
     python3 -m unittest discover -s tests -v
 """
+import subprocess
 import sys
 import tempfile
 import os  # noqa: E402
@@ -133,6 +134,31 @@ class DesignDoc(unittest.TestCase):
         doc = ROOT / "decks/2026-10-01-invoice-ocr-confirm/design/operations.md"
         self.assertEqual(doc_rules(doc, "block"), [])
         self.assertEqual(doc_rules(doc, "warning"), [])
+
+
+class AudienceScope(unittest.TestCase):
+    """設計書にも audience-scope を書ける。読んで示すだけで、検査の結果は変えない（受信箱 #23）。"""
+
+    def test_scope_is_shown_and_changes_no_check(self):
+        for name in ("ok.md", "bad.md", "verbose.md"):
+            text = (FIX / "design" / name).read_text(encoding="utf-8")
+            with self.subTest(doc=name), tempfile.TemporaryDirectory() as d:
+                found = []
+                for line in ("<!-- 記録 -->", "<!-- audience-scope: outside -->"):      # 行数をそろえて比べる
+                    path = Path(d) / name
+                    path.write_text(f"{line}\n\n{text}", encoding="utf-8")
+                    found.append([(i.severity, i.line, i.rule, i.message) for i in check_doc.check_document(path)])
+                self.assertEqual(found[0], found[1])
+
+    def test_summary_line(self):
+        script = ROOT / ".claude/skills/design-doc/scripts/check_doc.py"
+        with tempfile.TemporaryDirectory() as d:
+            for line, want in (("<!-- audience-scope: outside -->", True), ("", False)):
+                path = Path(d) / "doc.md"
+                path.write_text(f"# 題\n\n{line}\n\n## 1. 要点\n\n請求書を3日で処理する。\n", encoding="utf-8")
+                r = subprocess.run([sys.executable, str(script), str(path)], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertEqual("聞き手: outside（書き手のチームの外）" in r.stdout, want)
 
 
 class TempDoc(unittest.TestCase):
