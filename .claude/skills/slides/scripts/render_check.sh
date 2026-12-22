@@ -112,7 +112,9 @@ fi
 # セルが再実行されなかったとき（freeze で変更なし）は、前回の記録をそのまま使う。
 REPORT="$OUT/imgfig.jsonl"
 PREV="$(cat "$REPORT" 2>/dev/null || true)"
-NEW="$(mktemp)"
+# 置き場所を明示する。macOS の mktemp は引数なしだと $TMPDIR を見ず、書き込み先を絞った環境で止まる
+TMP_BASE="${TMPDIR:-/tmp}"; TMP_BASE="${TMP_BASE%/}"
+NEW="$(mktemp "$TMP_BASE/render_check.XXXXXX")"
 
 # 描画した HTML を、プロジェクトの output-dir の有無にかかわらず見つける
 find_html() {  # $1 = プロジェクト根, $2 = 根からの相対パス（.qmd）
@@ -133,7 +135,7 @@ else
   for f in "$REPO/_quarto.yml" "$REPO/_brand.yml" "$REPO/theme" "$REPO/filters"; do
     [[ -e "$f" ]] || { echo "描画に要る資材が無い: $f" >&2; exit 1; }
   done
-  TMP_PROJECT="$(mktemp -d)"
+  TMP_PROJECT="$(mktemp -d "$TMP_BASE/render_check.XXXXXX")"
   cp "$REPO/_quarto.yml" "$TMP_PROJECT/_quarto.yml"
   ln -s "$REPO/theme" "$TMP_PROJECT/theme"
   ln -s "$REPO/filters" "$TMP_PROJECT/filters"
