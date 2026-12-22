@@ -11,7 +11,8 @@
 #              省いた検査を最後に出すので、報告に写す
 #   --full     pace: quick のデッキでも、全部の検査と全枚の描画をする（急ぎが終わったら回す）
 # lint に block があれば描画しない（修正してから回す）。描画のあと、検収の記録（slide-reader の返事・PNG だけを見た
-# 読み手の返事。_check/standalone/）を今の枚と比べる。終わったら _check/slide-*.png を全枚 Read で見る。
+# 読み手の返事。_check/standalone/）を今の枚と比べる。その前に slide-reader に渡す文（_check/standalone/slide-NN.md）を
+# 今の qmd から書き出し直す（--quick では書き出さない）。終わったら _check/slide-*.png を全枚 Read で見る。
 set -euo pipefail
 
 HERE="$(cd -P "$(dirname "$0")" && pwd)"
@@ -110,5 +111,9 @@ fi
 echo "== render_check"
 "$HERE/render_check.sh" "$QMD" ${PASS[@]+"${PASS[@]}"}
 echo "== 検収の記録"
+# slide-reader に渡す _check/standalone/slide-NN.md を今の qmd から書き出し直す（--only でも全枚）。
+# 直したあとに書き出し直さないと、slide-reader が直す前の文を読む。返事（.reader.md・.glance.md）は残る
+python3 "$HERE/lint_slides.py" --standalone "$QMD" >/dev/null
+echo "slide-reader に渡す文を今の qmd から書き出し直した（$(dirname "$QMD")/_check/standalone/slide-NN.md）"
 python3 "$HERE/lint_slides.py" --accept "$QMD"
 echo "== 完了（$((SECONDS - T0))秒）。_check/slide-*.png を全枚 Read で見る"
