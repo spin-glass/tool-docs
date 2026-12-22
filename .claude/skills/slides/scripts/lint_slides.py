@@ -256,16 +256,17 @@ def is_hiragana(ch: str) -> bool:
 
 
 # ---- NG 辞書（読み方は shared/textcheck.py） ----------------------------------
-def load_ng_words(path: Path | None = None) -> dict[str, list[re.Pattern]]:
-    """ng_words.md の ```ng:<class> フェンス内を1行1正規表現として読む。
+def load_ng_words(path: Path | None = None, doc_type: str = "slides") -> dict[str, list[re.Pattern]]:
+    """ng_words.md の ```ng:<class> フェンス内を1行1正規表現として読む。フェンスに文書の種類を書いた語は、
+    doc_type がその種類のときだけ読む（決まりの台帳 shared/rules.md）。
 
     path を渡さなければ、スキルの辞書に、利用者ごとの辞書（USER_NG_FILE。既定は ~/.config/tool-slides/ng_words.md、
     環境変数 TOOL_SLIDES_NG_WORDS で替えられる）を足して返す。利用者が「この語を使わない」と決めた語は、
     そのファイルの ```ng:banned に1行足す（block になる）。記憶に書くだけでは検査が変わらない。
     """
     if path is None:
-        return textcheck.load_ng_words(None, user=USER_NG_FILE)
-    return textcheck.load_ng_words(path)
+        return textcheck.load_ng_words(None, user=USER_NG_FILE, doc_type=doc_type)
+    return textcheck.load_ng_words(path, doc_type=doc_type)
 
 
 # ---- パース ---------------------------------------------------------------
@@ -1910,7 +1911,7 @@ def main() -> int:
         if not args.files:
             print("--text には見るファイルを渡す", file=sys.stderr)
             return 1
-        ng, worst = load_ng_words(), 0
+        ng, worst = load_ng_words(doc_type="text"), 0
         for f in args.files:
             found = check_text(f, ng)
             for i in found:

@@ -117,7 +117,7 @@ def check_script(script: scriptmd.Script, ng: dict, baseline: scriptmd.Script | 
             ln, v = sc.fields["一言"]
             issues.append(Issue("warning", ln, "takeaway-long", f"一言が全角{LIMITS['takeaway_chars_warn']}字を超える: {v}"))
         for key, (ln, v) in sc.fields.items():
-            for sev, rule, msg in textcheck.check_line(textcheck.clean(v), ng):
+            for sev, rule, msg in textcheck.check_line(textcheck.clean(v), ng, "script"):
                 issues.append(Issue(sev, ln, rule, msg))
         for ln, raw in sc.stray:
             issues.append(Issue("warning", ln, "stray-line",
@@ -141,7 +141,7 @@ def check_script(script: scriptmd.Script, ng: dict, baseline: scriptmd.Script | 
             if textcheck.zen_len(s.text) > LIMITS["sentence_chars_warn"]:
                 issues.append(Issue("warning", s.line, "sentence-long",
                                     f"文が全角{LIMITS['sentence_chars_warn']}字を超える（字幕が2行に収まらない）。2文に分ける"))
-            for sev, rule, msg in textcheck.check_line(textcheck.clean(s.text), ng):
+            for sev, rule, msg in textcheck.check_line(textcheck.clean(s.text), ng, "script"):
                 issues.append(Issue(sev, s.line, rule, msg))
             hedge_words += textcheck.hedges(s.text, ng)
         if len(hedge_words) >= LIMITS["hedge_per_scene_warn"]:
@@ -275,7 +275,7 @@ def run_hook() -> int:
         mine = stophook.session_paths(Path(transcript), paths)
         if mine is not None:
             paths = mine
-    ng = textcheck.load_ng_words()
+    ng = textcheck.load_ng_words(doc_type="script")
     blocks = []
     for p in paths:
         rel = p.relative_to(root) if p.is_relative_to(root) else p
@@ -314,7 +314,7 @@ def main() -> int:
                 print("\n".join([*warns, *lines]))
         return 0
     paths = [resolve(p) for p in args.files] or all_scripts(stophook.repo_root(Path.cwd()))
-    ng = textcheck.load_ng_words()
+    ng = textcheck.load_ng_words(doc_type="script")
     worst = 0
     for p in paths:
         if not p.is_file():

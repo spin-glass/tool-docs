@@ -1,13 +1,15 @@
-"""textcheck.py — 文の語の検査。スライド（lint_slides.py）・設計書（check_doc.py）・解説動画の台本（check_script.py）で共有する。
-標準ライブラリのみ。
+"""textcheck.py — 文の語の検査。スライド（lint_slides.py）・設計書（check_doc.py）・解説動画の台本（check_script.py）・
+そのほかの文（check_text.py、lint_slides.py --text）で共有する。標準ライブラリのみ。
 
+どの規則がどの種類の文書に効くかは、決まりの台帳 shared/rules.md の表が正本（rules_for で読む）。
 辞書の正本は .claude/skills/slides/references/ng_words.md（```ng:<class> のフェンスに1行1正規表現）。そこへ利用者ごとの辞書
 （既定は ~/.config/tool-slides/ng_words.md、環境変数 TOOL_SLIDES_NG_WORDS で替えられる）を足す。
 利用者が「この語を使わない」と決めた語は、利用者ごとの辞書の ```ng:banned に1行足す（block になる）。
+フェンスに文書の種類を書くと（```ng:banned pr）、その種類だけに効く。書かなければ、台帳でその規則が効く種類に効く。
 
     import textcheck
-    ng = textcheck.load_ng_words()
-    for severity, rule, message in textcheck.check_line(textcheck.clean(行), ng): ...
+    ng = textcheck.load_ng_words(doc_type="text")
+    for severity, rule, message in textcheck.check_line(textcheck.clean(行), ng, "text"): ...
 """
 from __future__ import annotations
 
@@ -19,6 +21,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 NG_WORDS_FILE = REPO / ".claude" / "skills" / "slides" / "references" / "ng_words.md"
 USER_NG_FILE = Path(os.environ.get("TOOL_SLIDES_NG_WORDS") or Path.home() / ".config" / "tool-slides" / "ng_words.md")
+RULES_FILE = REPO / "shared" / "rules.md"          # 決まりの台帳（文書の種類 × 規則）
+SCOPED = "@scoped"                                 # フェンスに種類を書いた語の置き場（ng["banned@scoped"]）
+FENCE_RE = re.compile(r"^```ng:(\w+)(?:[ \t]+(\S.*?))?\s*$")
 
 COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 QUOTE_RE = re.compile(r"「[^」]*」")
@@ -32,7 +37,8 @@ BACKREF_RE = re.compile(r"\d{1,2}[-/]\d{1,2}\s*の(?:見積|資料|案|一覧|�
 # 作り手が付けた呼び名の形（「P群」「後半組」「表B」「案A」）
 COINED_RE = re.compile(r"(?<![A-Za-z])[A-Z]{1,2}(?:群|系|組)|(?:前半|後半)組|(?:表|案|群|パターン)\s?[A-Z](?![A-Za-z])")
 
-# 辞書のクラス → (重さ, 規則の名前, 何か)
+# 辞書のクラス → (既定の重さ, 規則の名前, 何か)。重さと効く種類の正本は決まりの台帳（shared/rules.md）で、
+# ここの重さが台帳と同じであることはテスト（tests/test_rule_cases.py）が見る
 WORD_CLASSES = (("banned", "block", "banned-word", "使わないと決めた語"),
                 ("placeholder", "block", "placeholder", "未確定の記述"),
                 ("tone", "warning", "tone", "上からの言い方"),
@@ -73,22 +79,33 @@ def clean(raw: str) -> str:
     return QUOTE_RE.sub("", strip_md(COMMENT_RE.sub("", raw)))
 
 
-def load_ng_words(path: Path | None = None, user: Path | None = None) -> dict[str, list[re.Pattern]]:
+def load_ng_words(path: Path | None = None, user: Path | None = None,
+                  doc_type: str | None = None) -> dict[str, list[re.Pattern]]:
     """```ng:<class> フェンス内を1行1正規表現として読む。path を渡さなければ、正本の辞書に利用者ごとの辞書（user、既定は
-    USER_NG_FILE）を足して返す。"""
+    USER_NG_FILE）を足して返す。
+
+    フェンスに文書の種類を書いた語（```ng:banned pr,text。`*` は全部の種類）は、doc_type がその種類のときだけ読み、
+    クラスの並びと「クラス＋SCOPED」の並びの両方に入れる（台帳でその規則が効かない種類でも、書いた語だけは効かせるため）。
+    doc_type を渡さなければ、種類を書いたフェンスは `*` のものだけを読む。"""
     if path is None:
-        classes = load_ng_words(NG_WORDS_FILE)
-        for cls, pats in load_ng_words(user or USER_NG_FILE).items():
+        classes = load_ng_words(NG_WORDS_FILE, doc_type=doc_type)
+        for cls, pats in load_ng_words(user or USER_NG_FILE, doc_type=doc_type).items():
             classes.setdefault(cls, []).extend(pats)
         return classes
     classes: dict[str, list[re.Pattern]] = {}
     if not Path(path).exists():
         return classes
-    current = None
+    current: list[list[re.Pattern]] | None = None
     for line in Path(path).read_text(encoding="utf-8").splitlines():
-        m = re.match(r"^```ng:(\w+)\s*$", line)
+        m = FENCE_RE.match(line)
         if m:
-            current = classes.setdefault(m.group(1), [])
+            cls, scope = m.group(1), fence_scope(m.group(2))
+            if scope is None:
+                current = [classes.setdefault(cls, [])]
+            elif "*" in scope or (doc_type is not None and doc_type in scope):
+                current = [classes.setdefault(cls, []), classes.setdefault(cls + SCOPED, [])]
+            else:
+                current = []                      # この種類には効かない語。読み飛ばす
             continue
         if current is not None and line.startswith("```"):
             current = None
@@ -96,23 +113,133 @@ def load_ng_words(path: Path | None = None, user: Path | None = None) -> dict[st
         if current is not None:
             pat = line.strip()
             if pat and not pat.startswith("#"):
-                current.append(re.compile(pat, re.I))
+                rx = re.compile(pat, re.I)
+                for bucket in current:
+                    bucket.append(rx)
     return classes
 
 
-def check_line(text: str, ng: dict[str, list[re.Pattern]]) -> list[tuple[str, str, str]]:
-    """1行（clean 済み）の語の検査。(重さ, 規則, 文) の並び。見るのは、使わないと決めた語・未確定の記述・上からの言い方・
-    中身のない語・職場で使わない言い方・読み手に決めさせる言い方・見たか分からない資料への参照・作り手が付けた呼び名。"""
+def fence_scope(text: str | None) -> set[str] | None:
+    """フェンスの ```ng:<class> の後ろに書いた文書の種類（`pr,text` や `*`）。書いていなければ None。"""
+    if not text or not text.strip():
+        return None
+    return {t for t in re.split(r"[,、\s]+", text.strip()) if t}
+
+
+def fence_scopes(path: Path) -> list[tuple[int, str, set[str]]]:
+    """辞書のファイルにある、種類を書いたフェンスの (行番号, クラス, 種類の集まり)。書き間違いを見つけるために使う。"""
     out = []
-    for cls, sev, rule, what in WORD_CLASSES:
-        for p in ng.get(cls, []):
+    if not Path(path).exists():
+        return out
+    for i, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+        m = FENCE_RE.match(line)
+        if m and fence_scope(m.group(2)) is not None:
+            out.append((i, m.group(1), fence_scope(m.group(2))))
+    return out
+
+
+# ---- 決まりの台帳（shared/rules.md） ------------------------------------------
+SEVERITIES = ("block", "warning")
+_RULES_CACHE: dict[str, tuple[dict, dict]] = {}
+
+
+def _tables(text: str) -> list[list[list[str]]]:
+    """Markdown の表を、行ごとのセルの並びにして返す（区切りの行は除く）。"""
+    tables, cur = [], []
+    for line in text.splitlines():
+        if line.lstrip().startswith("|"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if not all(re.fullmatch(r":?-{3,}:?", c) for c in cells):
+                cur.append(cells)
+        elif cur:
+            tables.append(cur)
+            cur = []
+    if cur:
+        tables.append(cur)
+    return tables
+
+
+def load_rules(path: Path | None = None) -> tuple[dict[str, dict[str, str]], dict[str, dict]]:
+    """決まりの台帳を読む。(文書の種類, 規則) を返す。
+
+    文書の種類: 種類 → {列の名前: 値}。規則: 規則の名前 → {"severity": 既定の重さ, "cells": {種類: セル}, "state": 状態,
+    "origin": 元の指摘, "active": 状態が「有効」か}。"""
+    path = Path(path or RULES_FILE)
+    key = str(path)
+    if key in _RULES_CACHE:
+        return _RULES_CACHE[key]
+    doc_types: dict[str, dict[str, str]] = {}
+    rules: dict[str, dict] = {}
+    for table in _tables(path.read_text(encoding="utf-8")):
+        head, rows = table[0], table[1:]
+        if head[0] == "種類":
+            for r in rows:
+                doc_types[r[0].strip("`")] = dict(zip(head[1:], r[1:]))
+        elif head[0] == "規則":
+            for r in rows:
+                row = dict(zip(head, r))
+                name = row["規則"].strip("`")
+                rules[name] = {"severity": row["重さ"], "state": row["状態"], "origin": row.get("元の指摘", ""),
+                               "active": row["状態"].startswith("有効"),
+                               "cells": {k: v for k, v in row.items()
+                                         if k not in ("規則", "何を見るか", "語の出どころ", "重さ", "元の指摘", "状態")}}
+    for name, r in rules.items():
+        if r["severity"] not in SEVERITIES:
+            raise ValueError(f"{path}: 規則 {name} の重さは block か warning: {r['severity']!r}")
+        for t in r["cells"]:
+            if t not in doc_types:
+                raise ValueError(f"{path}: 規則の表の列 {t!r} が、文書の種類の表に無い")
+    _RULES_CACHE[key] = (doc_types, rules)
+    return doc_types, rules
+
+
+def rules_for(doc_type: str, path: Path | None = None) -> dict[str, str]:
+    """その種類の文書に効く規則 → 重さ。台帳のセルが ○（既定の重さ）か block・warning のものだけ。
+    「独自」（その種類の検査が自分の数え方で見る）と「—」（効かない）、状態が「止めた」の規則は入らない。"""
+    doc_types, rules = load_rules(path)
+    if doc_type not in doc_types:
+        raise ValueError(f"文書の種類 {doc_type!r} が台帳（{path or RULES_FILE}）に無い。あるのは: {'、'.join(doc_types)}")
+    out = {}
+    for name, r in rules.items():
+        cell = r["cells"].get(doc_type, "—")
+        if not r["active"]:
+            continue
+        if cell.startswith("○"):
+            out[name] = r["severity"]
+        elif cell.split("（")[0].strip() in SEVERITIES:
+            out[name] = cell.split("（")[0].strip()
+    return out
+
+
+def default_severity(rule: str, path: Path | None = None) -> str | None:
+    """規則の既定の重さ（台帳の「重さ」の列）。止めた規則と、台帳に無い規則は None。"""
+    r = load_rules(path)[1].get(rule)
+    return r["severity"] if r and r["active"] else None
+
+
+def check_line(text: str, ng: dict[str, list[re.Pattern]], doc_type: str = "text") -> list[tuple[str, str, str]]:
+    """1行（clean 済み）の語の検査。(重さ, 規則, 文) の並び。どの規則をどの重さで見るかは、決まりの台帳（shared/rules.md）の
+    doc_type の列で決まる。台帳でその種類に効かない規則でも、辞書のフェンスにその種類を書いた語（ng の「クラス＋SCOPED」）は
+    既定の重さで見る。"""
+    active = rules_for(doc_type)
+    out = []
+    for cls, _, rule, what in WORD_CLASSES:
+        sev = active.get(rule)
+        pats = ng.get(cls, []) if sev else ng.get(cls + SCOPED, [])
+        sev = sev or default_severity(rule)
+        if not sev:
+            continue
+        for p in pats:
             m = p.search(text)
             if m:
                 out.append((sev, rule, f"{what} `{m.group(0)}`"))
     for rx, rule, what in PHRASES:
+        sev = active.get(rule)
+        if not sev:
+            continue
         m = rx.search(text)
         if m:
-            out.append(("warning", rule, f"{what} `{m.group(0)}`"))
+            out.append((sev, rule, f"{what} `{m.group(0)}`"))
     return out
 
 
