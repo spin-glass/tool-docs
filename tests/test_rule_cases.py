@@ -51,11 +51,23 @@ def slides_rules(sentence: str) -> list[tuple[str, str]]:
     return [(i.severity, i.rule) for i in lint.check_deck(lint.parse_deck(d / "index.qmd"), ng_for("slides"))]
 
 
-def design_rules(sentence: str) -> list[tuple[str, str]]:
+def design_rules(sentence: str, where: str = "段落") -> list[tuple[str, str]]:
+    """設計書の段落・表のセル・見出しのどれかに1文を置いて検査する。"""
+    body = {"段落": f"## 1. 日次\n\n{sentence}\n",
+            "表のセル": f"## 1. 日次\n\n| 項目 | 内容 |\n|---|---|\n| 日次 | {sentence} |\n",
+            "見出し": f"## 1. {sentence.rstrip('。')}\n\n経理課が毎日20分で確認する。\n"}[where]
     d = Path(tempfile.mkdtemp())
-    (d / "doc.md").write_text(f"# 運用\n\n## 1. 日次\n\n{sentence}\n", encoding="utf-8")
+    (d / "doc.md").write_text(f"# 運用\n\n{body}", encoding="utf-8")
     findings, _, _ = verbosity.analyze(d / "doc.md", ng_for("design-doc"), siblings=False)
     return [(f.severity, f.rule) for f in findings]
+
+
+def design_cell(sentence: str) -> list[tuple[str, str]]:
+    return design_rules(sentence, "表のセル")
+
+
+def design_heading(sentence: str) -> list[tuple[str, str]]:
+    return design_rules(sentence, "見出し")
 
 
 def script_rules(sentence: str) -> list[tuple[str, str]]:
@@ -71,8 +83,10 @@ def text_rules(sentence: str) -> list[tuple[str, str]]:
     return [(i.severity, i.rule) for i in lint.check_text(d / "sheet.md", ng_for("text"))]
 
 
-# 文書の種類 → その種類の本物の検査で、1文から出た (重さ, 規則) を返す関数。種類を足したら、ここにも足す
-ADAPTERS = {"slides": slides_rules, "design-doc": design_rules, "script": script_rules, "text": text_rules}
+# 文書の種類 → その種類の本物の検査で、1文から出た (重さ, 規則) を返す関数の並び（文を置く場所ごと）。
+# 種類を足したら、ここにも足す
+ADAPTERS = {"slides": [slides_rules], "design-doc": [design_rules, design_cell, design_heading],
+            "script": [script_rules], "text": [text_rules]}
 
 
 def load_cases() -> list[dict]:
@@ -111,11 +125,12 @@ class Registry(unittest.TestCase):
         self.assertGreaterEqual(len(cases), 10)
         for c in cases:
             for t in case_types(c):
-                with self.subTest(rule=c["rule"], doc_type=t, before=c["before"]):
-                    want = textcheck.rules_for(t)[c["rule"]]
-                    self.assertIn((want, c["rule"]), ADAPTERS[t](c["before"]))
-                    after = [(s, r) for s, r in ADAPTERS[t](c["after"]) if r in RULES]
-                    self.assertEqual(after, [], f"直した後の文から出た: {c['after']}")
+                for check in ADAPTERS[t]:
+                    with self.subTest(rule=c["rule"], doc_type=t, where=check.__name__, before=c["before"]):
+                        want = textcheck.rules_for(t)[c["rule"]]
+                        self.assertIn((want, c["rule"]), check(c["before"]))
+                        after = [(s, r) for s, r in check(c["after"]) if r in RULES]
+                        self.assertEqual(after, [], f"直した後の文から出た: {c['after']}")
 
     def test_cells_that_do_not_apply_stay_silent(self):
         """台帳で「—」の (規則, 種類) は、ほかの種類で検出する文を書いても出ない（設計書の「上からの言い方」など）。"""
@@ -123,8 +138,9 @@ class Registry(unittest.TestCase):
             for t in DOC_TYPES:
                 cell = RULES[c["rule"]]["cells"].get(t, "—")
                 if cell.startswith("—"):
-                    with self.subTest(rule=c["rule"], doc_type=t):
-                        self.assertNotIn(c["rule"], [r for _, r in ADAPTERS[t](c["before"])])
+                    for check in ADAPTERS[t]:
+                        with self.subTest(rule=c["rule"], doc_type=t, where=check.__name__):
+                            self.assertNotIn(c["rule"], [r for _, r in check(c["before"])])
 
 
 class Dictionary(unittest.TestCase):

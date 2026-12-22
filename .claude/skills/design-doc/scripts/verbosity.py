@@ -27,6 +27,9 @@ sys.path.insert(0, str(HERE.parent.parent / "slides" / "scripts"))
 import lint_slides  # noqa: E402
 from lint_slides import WORDING_HINT, load_ng_words, strip_md, zen_len  # noqa: E402
 
+textcheck = lint_slides.textcheck   # 決まりの台帳（shared/rules.md）と辞書のクラス
+DOC_TYPE = "design-doc"
+
 NG_FILES = (HERE.parent.parent / "slides" / "references" / "ng_words.md", HERE.parent / "references" / "ng_doc.md")
 FILLER_CLASSES = ("generic", "meta", "obvious", "hedge")
 
@@ -157,6 +160,35 @@ RANGE_RE = re.compile(r"[〜～]|から|最大|最も高い|上限|ふだん|通
 def banned_hits(text: str, ng: dict[str, list[re.Pattern]]) -> list[str]:
     t = QUOTE_RE.sub("", text)
     return [m.group(0) for p in ng.get("banned", []) for m in [p.search(t)] if m]
+
+
+def word_findings(text: str, line: int, ng: dict[str, list[re.Pattern]]) -> list["Finding"]:
+    """台帳（shared/rules.md）で設計書に効く言葉の規則を1つの文に当てる。段落・表のセル・見出しのどこでも同じに見る。
+
+    使わないと決めた語（banned_hits）と未確定の記述（check_doc.py）は、それぞれの所で見るのでここでは見ない。"""
+    t = QUOTE_RE.sub("", text)
+    active = textcheck.rules_for(DOC_TYPE)
+    out: list[Finding] = []
+    for cls, _, rule, what in textcheck.WORD_CLASSES:
+        sev = active.get(rule)
+        if not sev or cls in ("banned", "placeholder"):
+            continue
+        for p in ng.get(cls, []):
+            m = p.search(t)
+            if not m:
+                continue
+            w = m.group(0)
+            msg = {"buzzword": f"`{w}`。具体的な対象・数値に置き換える",
+                   "wording": f"`{w}` は職場で使わない言い方。{WORDING_HINT}"}.get(rule, f"{what} `{w}`")
+            out.append(Finding(sev, line, rule, msg))
+            if rule == "buzzword":          # 1つの文に1件（今までどおり）
+                break
+    for rx, rule, what in textcheck.PHRASES:
+        sev = active.get(rule)
+        m = rx.search(t) if sev else None
+        if m:
+            out.append(Finding(sev, line, rule, f"{what} `{m.group(0)}`"))
+    return out
 
 
 def units(lines: list[str]) -> list[Unit]:
@@ -353,6 +385,7 @@ def analyze(path: Path, ng: dict[str, list[re.Pattern]] | None = None, siblings:
         if fence is None and s.startswith("#"):
             for w in banned_hits(strip_md(s.lstrip("#")), ng):
                 findings.append(Finding("block", i, "banned-word", f"使わないと決めた語 `{w}`（利用者の辞書 {lint_slides.USER_NG_FILE}）。別の語で言う"))
+            findings.extend(word_findings(strip_md(s.lstrip("#")), i, ng))
 
     for u in us:
         n = zen_len(u.text)
@@ -386,15 +419,7 @@ def analyze(path: Path, ng: dict[str, list[re.Pattern]] | None = None, siblings:
             candidates.append((u, f"一般論・前置き・ヘッジが{len(hits)}個（{words}）"))
             findings.append(Finding("warning", u.line, "filler",
                                     f"一般論・前置き・ヘッジが{len(hits)}個（{words}）。中身の文だけ残す"))
-        for p in ng.get("buzzword", []):
-            m = p.search(QUOTE_RE.sub("", u.text))
-            if m:
-                findings.append(Finding("warning", u.line, "buzzword", f"`{m.group(0)}`。具体的な対象・数値に置き換える"))
-                break
-        for p in ng.get("wording", []):
-            m = p.search(QUOTE_RE.sub("", u.text))
-            if m:
-                findings.append(Finding("warning", u.line, "wording", f"`{m.group(0)}` は職場で使わない言い方。{WORDING_HINT}"))
+        findings.extend(word_findings(u.text, u.line, ng))
         if n > LIMITS["unit_chars_warn"]:
             findings.append(Finding("warning", u.line, "unit-long",
                                     f"段落が全角{n:.0f}字 > {LIMITS['unit_chars_warn']}字。1段落1論点にし、条件の列挙は表にする"))
@@ -431,6 +456,7 @@ def analyze(path: Path, ng: dict[str, list[re.Pattern]] | None = None, siblings:
         text = strip_md(cell)
         for w in banned_hits(text, ng):
             findings.append(Finding("block", ln, "banned-word", f"使わないと決めた語 `{w}`（利用者の辞書 {lint_slides.USER_NG_FILE}）。別の語で言う"))
+        findings.extend(word_findings(text, ln, ng))
         hits = filler_hits(text, ng)
         metrics.filler += len(hits)
         metrics.fillers.update(w for _, w in hits)
