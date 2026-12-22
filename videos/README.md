@@ -11,7 +11,7 @@ npm run new -- ~/work/videos/2026-12-20-<name>      # リポジトリの外に�
 npm run link -- <外のフォルダ> | --remove <外のフォルダ> | --list   # 外の動画の一覧
 npm run check -- 2026-12-14-model-switch            # 台本 script.md の検査と骨子の連読
 npm run tts -- 2026-12-14-model-switch              # 台本 → 声（public/<id>/narration.wav）と語の時刻（<id>/timeline.json）
-npm run studio                                      # ブラウザで1コマずつ確かめながら直す
+npm run studio                                      # ブラウザで1コマずつ確認しながら直す
 npm run render -- 2026-12-14-model-switch           # → 2026-12-14-model-switch/out/2026-12-14-model-switch.mp4
 node scripts/stills.mjs 2026-12-14-model-switch /tmp/x flow=28.4   # 指定した時刻のコマを PNG に
 npm run typecheck                                   # 合図・文の名前の間違いもここで止まる
