@@ -51,14 +51,14 @@ for idx in sorted(pathlib.Path("_output/experiments").glob("*/index.html"), reve
 <span class="f">{idx.parent.name[:10]}</span></li>''')
 exp_html = f'<h2>検証</h2><ul>{"".join(exps)}</ul>' if exps else ""
 page = f'''<!doctype html><html lang="ja"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>tool-slides</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>tool-docs</title>
 <meta name="robots" content="noindex">
 <style>
 body{{font-family:"Hiragino Sans","Noto Sans JP",sans-serif;max-width:760px;margin:40px auto;padding:0 16px;color:#1f2328;background:#fff}}
 h1{{font-size:1.4em}} ul{{list-style:none;padding:0}} li{{padding:14px 0;border-bottom:1px solid #d0d7de}}
 a{{color:#0b5cad}} .t{{font-weight:700;font-size:1.1em}} .s,.f{{display:block;color:#57606a;font-size:.9em;margin-top:4px}}
 h2{{font-size:1.15em;margin-top:2em}}
-</style></head><body><h1>tool-slides</h1><ul>{"".join(rows)}</ul>{exp_html}</body></html>'''
+</style></head><body><h1>tool-docs</h1><ul>{"".join(rows)}</ul>{exp_html}</body></html>'''
 pathlib.Path("_output/index.html").write_text(page, encoding="utf-8")
 PY
 

@@ -20,9 +20,9 @@ import send_feedback as sf  # noqa: E402
 
 class BuildPayload(unittest.TestCase):
     def test_minimal_and_full(self):
-        self.assertEqual(sf.build_payload("  本文\r\n2行目  "), {"target": "tool-slides", "body": "本文\n2行目"})
+        self.assertEqual(sf.build_payload("  本文\r\n2行目  "), {"target": "tool-docs", "body": "本文\n2行目"})
         p = sf.build_payload("本文", " lint_slides.py の\n title-length ", "1d2b1c7-dirty")
-        self.assertEqual(p, {"target": "tool-slides", "body": "本文", "location": "lint_slides.py の title-length", "version": "1d2b1c7-dirty"})
+        self.assertEqual(p, {"target": "tool-docs", "body": "本文", "location": "lint_slides.py の title-length", "version": "1d2b1c7-dirty"})
 
     def test_limits_count_code_points(self):
         self.assertEqual(len(sf.build_payload("𠮷" * sf.MAX_BODY_CHARS)["body"]), sf.MAX_BODY_CHARS)
@@ -93,7 +93,7 @@ class SendAndMain(unittest.TestCase):
         self.assertEqual(out.strip(), "201 送信しました。ありがとうございます")
         content_type, payload = _Inbox.received[0]
         self.assertEqual(content_type, "application/json")
-        self.assertEqual(payload["target"], "tool-slides")
+        self.assertEqual(payload["target"], "tool-docs")
         self.assertEqual(payload["location"], "lint_slides.py")
         self.assertEqual(payload["body"], "lint が誤って block する。\n再現: 見出しに全角の括弧")
         self.assertEqual(payload["version"], sf.repo_version(ROOT))   # 版はこのリポジトリから自動で付く
@@ -101,7 +101,7 @@ class SendAndMain(unittest.TestCase):
     def test_accepted_before_is_success_and_rejection_is_failure(self):
         _Inbox.reply = (200, {"ok": True, "message": "送信しました（受付済み）"})
         self.assertEqual(self.run_main("--body-file", str(self.body))[0], 0)
-        _Inbox.reply = (400, {"ok": False, "message": "target は tool-slides のどれかにしてください"})
+        _Inbox.reply = (400, {"ok": False, "message": "target は tool-docs のどれかにしてください"})
         code, out, _ = self.run_main("--body-file", str(self.body), "--version", "")
         self.assertEqual(code, 1)
         self.assertIn("400 target は", out)
@@ -110,7 +110,7 @@ class SendAndMain(unittest.TestCase):
     def test_dry_run_prints_json_and_does_not_send(self):
         code, out, _ = self.run_main("--body-file", str(self.body), "--version", "abc1234", "--dry-run")
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out), {"target": "tool-slides", "body": "lint が誤って block する。\n再現: 見出しに全角の括弧", "version": "abc1234"})
+        self.assertEqual(json.loads(out), {"target": "tool-docs", "body": "lint が誤って block する。\n再現: 見出しに全角の括弧", "version": "abc1234"})
         self.assertEqual(_Inbox.received, [])
 
     def test_invalid_input_is_not_sent(self):

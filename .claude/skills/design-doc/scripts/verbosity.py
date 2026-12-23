@@ -143,7 +143,7 @@ class Metrics:
 
 def load_ng() -> dict[str, list[re.Pattern]]:
     """スキルの辞書（slides の ng_words.md と ng_doc.md）に、利用者ごとの辞書（slides の lint と同じ
-    ~/.config/tool-slides/ng_words.md。環境変数 TOOL_SLIDES_NG_WORDS で替えられる）を足す。`ng:banned` は block。"""
+    ~/.config/tool-docs/ng_words.md。環境変数 TOOL_DOCS_NG_WORDS で替えられる）を足す。`ng:banned` は block。"""
     ng: dict[str, list[re.Pattern]] = {}
     for f in (*NG_FILES, lint_slides.USER_NG_FILE):
         for cls, pats in load_ng_words(f, doc_type="design-doc").items():

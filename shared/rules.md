@@ -36,7 +36,7 @@
 | filler | 一般論・文書についての前置き・言わなくても通じること | `design-doc` の `ng_doc.md` | warning | — | 独自 | — | — | — | 設計書への指摘（2026-10） | 有効 |
 
 辞書は `.claude/skills/slides/references/ng_words.md`（語の一覧。1行1正規表現）と、利用者ごとの辞書
-（`~/.config/tool-slides/ng_words.md`）。利用者ごとの辞書の語は、表でその規則が効く種類に効く。
+（`~/.config/tool-docs/ng_words.md`。無ければ改名前の `~/.config/tool-slides/ng_words.md`）。利用者ごとの辞書の語は、表でその規則が効く種類に効く。
 
 PR Description（`pr`）では、利用者が使わないと決めた語（`banned-word`）は、囲みに `pr` か `*` と書いた語だけが効く。
 資料で使わないと決めた語には、コードの説明ではふつうに使う語があるので、そのまま PR に広げない。

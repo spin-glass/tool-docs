@@ -14,7 +14,7 @@
 | タイトル（`title-style: sentence`、確認型） | 完全文・so-what・数字 | 全角40字超、体言止め、ラベル型 |
 | 表示コード / 枚 | — | 11行以上 |
 | placeholder | 0 | TODO・TBD・XXX・lorem・[insert]・[要確認] 等が1つでも残る |
-| 使わないと決めた語（banned-word） | 0 | 利用者ごとの辞書（`~/.config/tool-slides/ng_words.md` の `ng:banned`）の語が1つでも残る |
+| 使わないと決めた語（banned-word） | 0 | 利用者ごとの辞書（`~/.config/tool-docs/ng_words.md` の `ng:banned`）の語が1つでも残る |
 | 読み手に決めさせる言い方（asks-decision） | 決めたことを伝える | 本編の見出し・本文・確認点に「決めてください」「ご判断」「どちらにするか」など。頭に `<!-- asks: decide（依頼者「…」） -->` があるデッキは見ない |
 | 生成前ゲート | — | 先頭の `audience`/`action`/`minutes`/`budget`/`status` コメントが欠ける、任意の `audience-scope` の値が `outside` でない（gate-scope） |
 | ゴースト段階 | — | `status: ghost` のまま本文・コード・ノートがある |

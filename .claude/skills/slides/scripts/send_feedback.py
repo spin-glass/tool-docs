@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""send_feedback.py — tool-slides の不具合・改善点を作者に送る。認証は要らない。
+"""send_feedback.py — tool-docs の不具合・改善点を作者に送る。認証は要らない。
 
-送り先は notes.spin-glass.dev の JSON のエンドポイント（target: tool-slides）。作者の非公開の受信箱に入り、公開されない。
+送り先は notes.spin-glass.dev の JSON のエンドポイント（target: tool-docs）。作者の非公開の受信箱に入り、公開されない。
 トークンやログインを置けない端末からも、標準ライブラリだけで送れる。
 
     python3 ~/.claude/skills/slides/scripts/send_feedback.py --location "lint_slides.py の title-length" --body-file feedback.md
@@ -27,7 +27,7 @@ import urllib.request
 from pathlib import Path
 
 ENDPOINT = "https://notes.spin-glass.dev/api/feedback"
-TARGET = "tool-slides"
+TARGET = "tool-docs"
 # エンドポイントの上限と同じ値（字数はコードポイントで数える）
 MAX_BODY_CHARS = 30000
 MAX_LOCATION_CHARS = 200
@@ -72,7 +72,7 @@ def send(payload: dict, endpoint: str = ENDPOINT, timeout: float = 30) -> tuple[
     req = urllib.request.Request(
         endpoint,
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"content-type": "application/json", "user-agent": "tool-slides-send-feedback"},
+        headers={"content-type": "application/json", "user-agent": "tool-docs-send-feedback"},
         method="POST",
     )
     try:
@@ -88,7 +88,7 @@ def send(payload: dict, endpoint: str = ENDPOINT, timeout: float = 30) -> tuple[
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="tool-slides の不具合・改善点を作者に送る（認証なし。内容は公開されない）")
+    ap = argparse.ArgumentParser(description="tool-docs の不具合・改善点を作者に送る（認証なし。内容は公開されない）")
     ap.add_argument("--body-file", required=True, help="本文のファイル（Markdown 可）。- なら標準入力")
     ap.add_argument("--location", default="", help=f"該当箇所（スキル名・ファイル名・コマンドなど。{MAX_LOCATION_CHARS} 字まで）")
     ap.add_argument("--version", default=None, help="使っている版。省略すると、このスクリプトのある git リポジトリの版")

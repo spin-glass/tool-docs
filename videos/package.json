@@ -1,5 +1,5 @@
 {
-  "name": "tool-slides-videos",
+  "name": "tool-docs-videos",
   "private": true,
   "description": "解説動画（Remotion）。Node はこのフォルダの中に閉じる。remotion と @remotion/* は同じ版に固定（^ なし）。初回だけ `npm ci`",
   "scripts": {

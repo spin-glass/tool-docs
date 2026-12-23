@@ -31,7 +31,7 @@
 | 括弧の中 | 言い訳を書かない（「〜ため」「〜できない」「〜ではない」で終わる括弧） | —（warning。`excuse-paren`） |
 | 補足（`#### 補足` の箇条書き） | 決定に無いこと（理由・例外・測り方）だけ。1文目で同じ節の太字の文（決定）を言い直さない | —（warning。`restated-decision`） |
 | 表の行数 | 本文に「N点」「N件」「Nつ」と数え直して書かない（表が変わると古くなる）。図・表の題は可 | —（同じ章の表の行数と同じ数で warning。`recounted-number`） |
-| 利用者が使わないと決めた語（banned-word） | 0 | —（block。利用者ごとの辞書 `~/.config/tool-slides/ng_words.md` の `ng:banned`。本文・表のセル・見出し。slides の lint と同じファイル） |
+| 利用者が使わないと決めた語（banned-word） | 0 | —（block。利用者ごとの辞書 `~/.config/tool-docs/ng_words.md` の `ng:banned`。本文・表のセル・見出し。slides の lint と同じファイル） |
 | 見込みの額 | ふだんの場合と最も高い場合を並べる。一度示した額を変えるなら理由を先に | —（見込み・見積・費用などの語と額が1つだけの段落で warning。`amount-single`。claims.csv の 想定 の行も同じ） |
 | プロジェクトの NG 語 | 文書ごとの独自の語を作らない。プロジェクトの `plans/doc_ng_phrases.md`（設計書のフォルダから上へ探す。`DESIGN_DOC_NG` で別のファイル）の語を使わない | —（warning。`coined-term`） |
 | 図のラベル | 短い名詞。章参照（§）を書かない。半角の文字を含む行を一番長くしない | —（warning） |

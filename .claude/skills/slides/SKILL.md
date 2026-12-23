@@ -35,7 +35,7 @@ hooks:
 | `references/agents.md` | Claude Code 以外（Devin CLI など）で使うとき |
 | `references/setup.md` | 置き場所と呼び方の全文（`.venv` の作り方、`imgfig.py` の単体の使い方、部品の CSS と図の保存先） |
 | `design-doc` スキル | 確認型（決めたことを伝えて齟齬を確認する）と設計書。雛形 `decks/_template_confirm/`、見本 `decks/2026-10-01-invoice-ocr-confirm/` |
-| `references/feedback.md` | tool-slides 自体（スキル・lint・描画・部品）の不具合や改善点を作者に送るとき。利用者に頼まれたときだけ |
+| `references/feedback.md` | tool-docs 自体（スキル・lint・描画・部品）の不具合や改善点を作者に送るとき。利用者に頼まれたときだけ |
 
 ## 規則の要点（lint が block する。一覧は `references/rules.md`）
 
@@ -53,11 +53,11 @@ hooks:
 
 | 作業している場所 | デッキの保存先 | 呼び方 |
 |---|---|---|
-| tool-slides の中 | `decks/<name>/` | `python3 .claude/skills/slides/scripts/lint_slides.py decks/<name>/index.qmd` |
+| tool-docs の中 | `decks/<name>/` | `python3 .claude/skills/slides/scripts/lint_slides.py decks/<name>/index.qmd` |
 | 他のプロジェクト | そのプロジェクトか個人の保存先（仕事の内容を公開リポジトリに入れない） | `python3 ~/.claude/skills/slides/scripts/lint_slides.py <デッキ>/index.qmd` |
 
-`render_check.sh` はどちらでも同じ見た目で描画する（上に `_quarto.yml` が無ければ tool-slides の設定で一時プロジェクトを組み、1つにまとめた HTML をデッキの隣に置く）。
-Python は `$SLIDES_PYTHON` → プロジェクトの `.venv` → tool-slides の `.venv` の順に探す。`imgfig`・`figs` の import は、tool-slides の中なら `Path("../../.claude/skills/slides/scripts")`、外なら `Path("~/.claude/skills/slides/scripts").expanduser()` を `sys.path` に足す。
+`render_check.sh` はどちらでも同じ見た目で描画する（上に `_quarto.yml` が無ければ tool-docs の設定で一時プロジェクトを組み、1つにまとめた HTML をデッキの隣に置く）。
+Python は `$SLIDES_PYTHON` → プロジェクトの `.venv` → tool-docs の `.venv` の順に探す。`imgfig`・`figs` の import は、tool-docs の中なら `Path("../../.claude/skills/slides/scripts")`、外なら `Path("~/.claude/skills/slides/scripts").expanduser()` を `sys.path` に足す。
 
 ## フェーズ1: インタビュー（生成禁止ゲート）
 
@@ -128,7 +128,7 @@ Python は `$SLIDES_PYTHON` → プロジェクトの `.venv` → tool-slides �
 - システムの構成図は `archfig.draw("""…""")` で、構成を qmd に1行1つで書く（書き方とアイコンの入手は `scripts/archfig.py` の冒頭）。描く前に、同じ構成の図が過去のデッキに無いかを探し、あればその qmd のテキストを元にする（`references/slide_types.md` の architecture）
 - 割合・増減の数字には何件中かを添え、読み手がふだん使う単位（1日あたり・1か月あたり）にそろえる。改善は、今動いている仕組みの値と比べる
 - 聞き手が作業する資料（`audience-does: 作業する`）には、作業に要る具体（どこの何を、どう変えるか）を本文に書く
-- **利用者が「この語を使わない」と言ったら、記憶ではなく `~/.config/tool-slides/ng_words.md` の `ng:banned` に1行足す**（lint と hook が block にする。`references/ng_words.md` の「利用者ごとの辞書」）。qmd 以外の文（シートの見出し・説明の文・利用者への返事の下書き）は、見せる前に `lint_slides.py --text <ファイル>` に通す
+- **利用者が「この語を使わない」と言ったら、記憶ではなく `~/.config/tool-docs/ng_words.md` の `ng:banned` に1行足す**（改名前の `~/.config/tool-slides/` にだけあれば、そのファイルに。lint と hook が block にする。`references/ng_words.md` の「利用者ごとの辞書」）。qmd 以外の文（シートの見出し・説明の文・利用者への返事の下書き）は、見せる前に `lint_slides.py --text <ファイル>` に通す
 - 数値・表・グラフはコードセルで計算・描画し、手で写さない。写真の枚数・タイトルの数字・標本（分母）・確認できない値の書き方は `references/phases.md` のフェーズ3
 - 具体例の画像で説明するときは `references/images.md` の手順に従う（元の写真で1枚ずつ見る、確認の表 `data/look.csv`、`imgfig.claim`）
 
@@ -140,10 +140,10 @@ Python は `$SLIDES_PYTHON` → プロジェクトの `.venv` → tool-slides �
 3a. 描画のあと、全枚の PNG をサブエージェント `slide-glance` に1枚ずつ（PNG だけを）見せ、最初に目が行く所と一言を返させる。返事を `slide-NN.glance.md` に保存し、枚の `takeaway`・`focus` と比べて `一言との照合: 一致／食い違い（…）` を足す。食い違う枚を直す（`--standalone` が枚ごとの PNG の場所と版を出す）
 4. 写真を並べた枚は、主張ごとに元の写真（`imgfig.py sheet`）で1件ずつ確認する。縮小画像で済ませない
 5. `check_deck.sh <デッキ> [--prepare]` で lint → 描画 → 全枚の PNG → 検収の記録の照合を1回で回し、全枚を Read で見る（中身は `lint_slides.py`・`render_check.sh`・`lint_slides.py --accept`。block があれば描画しない）。出た WARNING は0件にする（増えたら原因を見る。返事の無い枚・古い返事・「通じる」でない返事・一言の食い違いも WARNING で出る）。「一言」と「PNG だけの読み手」の対照の行は報告に写す。直している途中は `--only 5` で直した枚だけを撮り直せる（検収では使わない）。`pace: quick` のデッキでは直した枚だけを描き、省いた検査を最後に出す（報告に写す。急ぎが終わったら `--full`）
-6. `quarto render` で出力する。PDF は `render_check.sh <デッキ> --pdf`。公開は tool-slides の `scripts/publish.sh`（中のデッキだけ）
+6. `quarto render` で出力する。PDF は `render_check.sh <デッキ> --pdf`。公開は tool-docs の `scripts/publish.sh`（中のデッキだけ）
 7. Stop hook に block されたら、書かれた枚だけを直す
 8. 検査は段階に分ける: 編集ごとは描画しない検査、図やレイアウトを変えたら描画、区切りではサブエージェントで全枚の目視と出典の照合
 9. 「編集した」と報告する前に `grep` か `git diff` で反映を確認し、検査の結果には見ないもの（「数値の照合は数字しか見ない」）を併記する
-10. lint や図の関数を直したら、tool-slides で `.venv/bin/python -m unittest discover -s tests` を通す
+10. lint や図の関数を直したら、tool-docs で `.venv/bin/python -m unittest discover -s tests` を通す
 
 やらないこと（一発で全枚を生成する、「簡潔に」と言い聞かせて済ませる、指示文を本文に流用する、都合のよい画像だけを選ぶ）と、その理由は `references/evidence.md`。

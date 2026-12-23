@@ -8,7 +8,7 @@
 見つからないときは下の FALLBACK（_brand.yml と同じ値）を使う。他リポジトリ向けの書き出し:
     python brand.py --css   → :root { --brand-blue: #0b5cad; ... }
     python brand.py --json  → {"blue": "#0b5cad", ...}（解説動画 videos/src/brand.json はこれで作る）
-    python brand.py --font  → Noto Sans JP（可変フォント）のパス。無ければ ~/.cache/tool-slides に取ってくる
+    python brand.py --font  → Noto Sans JP（可変フォント）のパス。無ければ ~/.cache/tool-docs に取ってくる
 
 書体のファイルはスライド（parts.flow の D2）と解説動画（videos/public/fonts）で同じものを使う。
 """
@@ -30,16 +30,22 @@ FONT_URL = "https://github.com/google/fonts/raw/main/ofl/notosansjp/NotoSansJP%5
 _REPO = Path(__file__).resolve().parents[4]          # <repo>/.claude/skills/slides/scripts → <repo>
 
 
+def cache_dir() -> Path:
+    """取ってきたフォントの保存先（~/.cache/tool-docs）。改名前の ~/.cache/tool-slides だけがある端末では、取り直さずにそれを使う。"""
+    new, old = (Path.home() / ".cache" / name for name in ("tool-docs", "tool-slides"))
+    return old if old.is_dir() and not new.is_dir() else new
+
+
 def font_file() -> Path:
-    """Noto Sans JP（可変フォント）の保存先。SLIDES_FONT_TTF → theme/fonts → ~/.cache/tool-slides（無ければ取得）。"""
+    """Noto Sans JP（可変フォント）の保存先。SLIDES_FONT_TTF → theme/fonts → cache_dir()（無ければ取得）。"""
     env = os.environ.get("SLIDES_FONT_TTF")
     if env and Path(env).is_file():
         return Path(env)
-    for p in (_REPO / "theme" / "fonts" / FONT_NAME, Path.home() / ".cache" / "tool-slides" / FONT_NAME):
+    for p in (_REPO / "theme" / "fonts" / FONT_NAME, cache_dir() / FONT_NAME):
         if p.is_file():
             return p
     import urllib.request
-    dst = Path.home() / ".cache" / "tool-slides" / FONT_NAME
+    dst = cache_dir() / FONT_NAME
     dst.parent.mkdir(parents=True, exist_ok=True)
     urllib.request.urlretrieve(FONT_URL, dst)
     return dst

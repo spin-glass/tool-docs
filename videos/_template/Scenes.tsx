@@ -1,6 +1,6 @@
 import React from "react";
 import { AbsoluteFill } from "remotion";
-import { Badge, C, Check, makeTimeline, Pill, Progress, Scene, usePop, useSec, VideoFrame } from "@tool-slides/parts";
+import { Badge, C, Check, makeTimeline, Pill, Progress, Scene, usePop, useSec, VideoFrame } from "@tool-docs/parts";
 import timeline from "./timeline.json";
 
 // 雛形。場面は台本（script.md）の `## <id>：<段の名前>` と同じ id で、話す語の合図 cue("名前") の時刻に画面を変える。

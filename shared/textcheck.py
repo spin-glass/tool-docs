@@ -3,7 +3,8 @@
 
 どの規則がどの種類の文書に効くかは、決まりの台帳 shared/rules.md の表が正本（rules_for で読む）。
 辞書の正本は .claude/skills/slides/references/ng_words.md（```ng:<class> のフェンスに1行1正規表現）。そこへ利用者ごとの辞書
-（既定は ~/.config/tool-slides/ng_words.md、環境変数 TOOL_SLIDES_NG_WORDS で替えられる）を足す。
+（既定は ~/.config/tool-docs/ng_words.md、環境変数 TOOL_DOCS_NG_WORDS で替えられる）を足す。
+新しい場所に無ければ、改名前の場所（~/.config/tool-slides/ng_words.md、TOOL_SLIDES_NG_WORDS）を読む（user_ng_file）。
 利用者が「この語を使わない」と決めた語は、利用者ごとの辞書の ```ng:banned に1行足す（block になる）。
 フェンスに文書の種類を書くと（```ng:banned pr）、その種類だけに効く。書かなければ、台帳でその規則が効く種類に効く。
 
@@ -20,7 +21,19 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 NG_WORDS_FILE = REPO / ".claude" / "skills" / "slides" / "references" / "ng_words.md"
-USER_NG_FILE = Path(os.environ.get("TOOL_SLIDES_NG_WORDS") or Path.home() / ".config" / "tool-slides" / "ng_words.md")
+
+
+def user_ng_file() -> Path:
+    """利用者ごとの辞書のパス。環境変数、~/.config の順に見て、どちらも新しい名前（tool-docs）を先にする。
+    改名前の名前（tool-slides、2026-12-23 に改名）しか無い端末では、そのまま前のファイルを使う。どれも無ければ新しい場所。"""
+    env = os.environ.get("TOOL_DOCS_NG_WORDS") or os.environ.get("TOOL_SLIDES_NG_WORDS")
+    if env:
+        return Path(env)
+    new, old = (Path.home() / ".config" / name / "ng_words.md" for name in ("tool-docs", "tool-slides"))
+    return old if old.is_file() and not new.is_file() else new
+
+
+USER_NG_FILE = user_ng_file()
 RULES_FILE = REPO / "shared" / "rules.md"          # 決まりの台帳（文書の種類 × 規則）
 SCOPED = "@scoped"                                 # フェンスに種類を書いた語を入れておく所（ng["banned@scoped"]）
 FENCE_RE = re.compile(r"^```ng:(\w+)(?:[ \t]+(\S.*?))?\s*$")

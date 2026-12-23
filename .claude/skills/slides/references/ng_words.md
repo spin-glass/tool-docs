@@ -123,7 +123,7 @@ lorem
 
 ## 利用者ごとの辞書
 
-利用者が「この語を使わない」と決めた語は、記憶のファイルではなく `~/.config/tool-slides/ng_words.md`（環境変数 `TOOL_SLIDES_NG_WORDS` で替えられる）に書く。書き方はこのファイルと同じで、```` ```ng:banned ```` の囲みに1行1つ。slides の lint・Stop hook・`lint_slides.py --text` が同じファイルを読み、`banned` は block にする。design-doc の `check_doc.py` も同じファイルを読み、設計書の本文・表のセル・見出しの `banned` を block にする。ほかのクラス（hedge など）の囲みを書けば、このファイルの語に足される。
+利用者が「この語を使わない」と決めた語は、記憶のファイルではなく `~/.config/tool-docs/ng_words.md`（環境変数 `TOOL_DOCS_NG_WORDS` で替えられる）に書く。改名前の `~/.config/tool-slides/ng_words.md`（`TOOL_SLIDES_NG_WORDS`）しか無い端末では、検査はそれを読むので、そのファイルに足す（新しい場所にファイルを作ると、前のファイルは読まれなくなる）。書き方はこのファイルと同じで、```` ```ng:banned ```` の囲みに1行1つ。slides の lint・Stop hook・`lint_slides.py --text` が同じファイルを読み、`banned` は block にする。design-doc の `check_doc.py` も同じファイルを読み、設計書の本文・表のセル・見出しの `banned` を block にする。ほかのクラス（hedge など）の囲みを書けば、このファイルの語に足される。
 
 囲みの1行目に文書の種類を書くと（```` ```ng:banned text ```` のように、クラスの後ろに空白で区切って書く。`*` は全部の種類）、
 その語はその種類の文書だけに効く。書かなければ、今までどおり、台帳でその規則が効く種類に効く。種類の名前と書き方の例は `shared/rules.md`。

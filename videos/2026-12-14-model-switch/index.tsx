@@ -1,4 +1,4 @@
-import { defineVideo } from "@tool-slides/video";
+import { defineVideo } from "@tool-docs/video";
 import { Scenes } from "./Scenes";
 import timeline from "./timeline.json";
 

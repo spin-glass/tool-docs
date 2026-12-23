@@ -13,11 +13,11 @@
 |---|---|---|---|
 | 主張の表 | `claims.csv` | `templates/claims.csv` | `scripts/claims.py` |
 | 設計書（組み替え） | `design/<文書名>.md` | `templates/design_doc.md` | `scripts/check_doc.py`（`--render` で Mermaid を PNG にして目視） |
-| 確認型スライド | `index.qmd` | tool-slides の `decks/_template_confirm/index.qmd` | slides の `lint_slides.py`（`kind: confirm` の規則）と `render_check.sh` |
+| 確認型スライド | `index.qmd` | tool-docs の `decks/_template_confirm/index.qmd` | slides の `lint_slides.py`（`kind: confirm` の規則）と `render_check.sh` |
 
-**フォルダを置く場所は `slides` スキルの「デッキの保存先と、スキルの呼び方」に従う。** tool-slides の中なら `decks/` の下、他のプロジェクトで作業しているならそのプロジェクトか個人の保存先に置き、スクリプトは `python3 ~/.claude/skills/design-doc/scripts/...` で呼ぶ。設計書の原文が社内の資料なら、公開リポジトリには置かない。
+**フォルダを置く場所は `slides` スキルの「デッキの保存先と、スキルの呼び方」に従う。** tool-docs の中なら `decks/` の下、他のプロジェクトで作業しているならそのプロジェクトか個人の保存先に置き、スクリプトは `python3 ~/.claude/skills/design-doc/scripts/...` で呼ぶ。設計書の原文が社内の資料なら、公開リポジトリには置かない。
 
-見本: tool-slides の `decks/2026-10-01-invoice-ocr-confirm/`（架空の題材: 請求書を OCR で読み取る方式への切替。確認型5枚＋付録3枚、運用・移行設計の改稿案、主張19件）。
+見本: tool-docs の `decks/2026-10-01-invoice-ocr-confirm/`（架空の題材: 請求書を OCR で読み取る方式への切替。確認型5枚＋付録3枚、運用・移行設計の改稿案、主張19件）。
 
 ## フェーズ0: 原資料を主張の表にする（生成禁止ゲート）
 
@@ -34,7 +34,7 @@
    - **原文の語は言い換えない。**「実績」「目安」「想定」「未実測」「必ず」「限り」「以上／未満」はそのまま写し、格上げも格下げもしない。出所が疑わしければ note に「集計元は原文に無い」と書く（2026-10-02 の試験では「実績」を参考値に下げた版と、「必ず」を落とした版があった）。
    - 矛盾する記述は両方を note に残す。生成器が勝手に片方を正解にしない。
    - 無い費用・日程・性能は 未決 にして決める担当（owner）を書く。補完して断定しない。作業中に気づいた穴も主張の表に入れ、target を none にして報告に回す（設計書に載せる基準はフェーズ2.2）。
-3. `python3 .claude/skills/design-doc/scripts/claims.py <案件>/claims.csv`（tool-slides の外なら `python3 ~/.claude/skills/design-doc/scripts/claims.py ...`）で検査し、未決の一覧を本人に見せる。
+3. `python3 .claude/skills/design-doc/scripts/claims.py <案件>/claims.csv`（tool-docs の外なら `python3 ~/.claude/skills/design-doc/scripts/claims.py ...`）で検査し、未決の一覧を本人に見せる。
 
 ## フェーズ1: 整合と不足を確認し、先に決める項目を出す
 
@@ -67,8 +67,8 @@
 冗長さは要約では直らない。条件・例外・担当を言い換えて短くすると、そこが落ちる。縮めるのは「段落を丸ごと削る」と「繰り返しを1か所にまとめる」で行い、残す段落は主張の表と対応させる。
 **冗長さと構造は別の問題。** 14章・約1.6万字の運用設計では、削除候補の block を全部消しても読む気が戻らなかった。原因は文ではなく、文書の説明が本文の前に積み上がっていること、引く表が読む路の途中にあること、同じ型の章が続くこと、未決の一覧が末尾にあることだった。`--structure` で測り、2.2 の「読む路と引く表」で直す。
 
-1. 原文を `<案件>/design/_source/<文書名>.md` に置く（Markdown にする）。`_source/` は .gitignore 済みで、検査の対象外。**tool-slides は公開リポジトリなので、仕事の原文はコミットしない**（ほかのリポジトリでも `_source/` を .gitignore に入れる）。
-2. `python3 .claude/skills/design-doc/scripts/check_doc.py --candidates <案件>/design/_source/<文書名>.md`（tool-slides の外なら `~/.claude/skills/...`） で、削除候補（中身の語が無く一般論・前置き・ヘッジだけの段落）、一般論の多い段落、同じ文の繰り返し、原文の参照の誤り（存在しない章）、構造の warning を一覧にする。`--paragraphs` は全段落の作業表（行・中身の語の有無・一般論の語）、`--structure` は章ごとの読む字数・表の割合・型（文→表→文）・参照の数と区分（要点／前置き／引く表／本文／付録）を出す。構造の warning は報告に書き、組み替えで解消する（前置きと引く表の移動は中身を変えないので、本人に尋ねずに行ってよい）。
+1. 原文を `<案件>/design/_source/<文書名>.md` に置く（Markdown にする）。`_source/` は .gitignore 済みで、検査の対象外。**tool-docs は公開リポジトリなので、仕事の原文はコミットしない**（ほかのリポジトリでも `_source/` を .gitignore に入れる）。
+2. `python3 .claude/skills/design-doc/scripts/check_doc.py --candidates <案件>/design/_source/<文書名>.md`（tool-docs の外なら `~/.claude/skills/...`） で、削除候補（中身の語が無く一般論・前置き・ヘッジだけの段落）、一般論の多い段落、同じ文の繰り返し、原文の参照の誤り（存在しない章）、構造の warning を一覧にする。`--paragraphs` は全段落の作業表（行・中身の語の有無・一般論の語）、`--structure` は章ごとの読む字数・表の割合・型（文→表→文）・参照の数と区分（要点／前置き／引く表／本文／付録）を出す。構造の warning は報告に書き、組み替えで解消する（前置きと引く表の移動は中身を変えないので、本人に尋ねずに行ってよい）。
 3. 原文の段落を、`--paragraphs` の表で全部、次の4つに分ける。`--candidates` の一覧は出発点で、候補でも扱いが必要な話題（障害時の回復、セキュリティ）は「未決にする」へ回す。
    - **残す**: 決定・条件・担当・数値・手順・例外・期限のどれかを含む → 主張の表の1行にする。原文の限定語（適宜・約・目安・原則・必ず・に限り）は外さない。値・担当・頻度が欠けた作業の文（「モデルは定期的に再学習する」「止まった期間の入力を再抽出する必要がある」）も残し、欠けはフェーズ2.2の「欠けと穴」の扱いにする（check_doc は「〜を〜する」の作業の文を block にせず `filler-action` で通知する。一般論の語だけ外す）
    - **1か所にまとめる**: 同じ内容の繰り返し → 正本の章だけに書き、ほかは「§4.2 を参照」にする
@@ -136,7 +136,7 @@
 - **作業の経緯は本文に書かない。**「〜を1つの表にした」「組み替えの作業で」「試験のため仮に決めた」は報告に書く。付録は「原文 §3 → §4.1」の対応だけ。用語は意味が2つ以上ある語だけを使う章で説明する。原文に要件表が無ければ要件表の付録は作らない。
 - 原文の業務・要件は保持し、読み順と表現だけを変える。要件の削除・変更と、表現の変更を区別して本人に示す。「別マニュアル参照」で完成扱いにしない。
 - **1段落1論点、全角200字以内。** 段落は結論の文から始める。「適切に」「必要に応じて」「〜が重要である」は、誰が・いつ・何を・どの値で、に置き換える。置き換えられなければ削る。条件が3つ以上並ぶなら表か番号つきの箇条書きにする。
-- 検査: `python3 .claude/skills/design-doc/scripts/check_doc.py --render <案件>/design/<文書名>.md`（tool-slides の外なら `python3 ~/.claude/skills/design-doc/scripts/check_doc.py --render ...`）→ `design/_check/<文書名>-fig-NN.png` を Read で全枚目視（文字の重なり・はみ出し・右端の欠け・矢印の向き・色の意味）。VSCode の Markdown プレビューで見るには拡張機能「Markdown Preview Mermaid Support」が要る。Notion に貼る場合も Mermaid のコードブロックはそのまま図になる。
+- 検査: `python3 .claude/skills/design-doc/scripts/check_doc.py --render <案件>/design/<文書名>.md`（tool-docs の外なら `python3 ~/.claude/skills/design-doc/scripts/check_doc.py --render ...`）→ `design/_check/<文書名>-fig-NN.png` を Read で全枚目視（文字の重なり・はみ出し・右端の欠け・矢印の向き・色の意味）。VSCode の Markdown プレビューで見るには拡張機能「Markdown Preview Mermaid Support」が要る。Notion に貼る場合も Mermaid のコードブロックはそのまま図になる。
 
 ## フェーズ3: 確認型スライド（`index.qmd`。slides の4フェーズに従う）
 

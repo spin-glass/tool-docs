@@ -34,7 +34,7 @@ hooks:
 | `references/design_doc_guide.md` | 設計書を組み替える前（規約と理由） |
 | `references/confirm_deck.md` | 確認型スライドを作るとき |
 | `references/ng_doc.md`・`references/evidence.md` | 一般論・前置きの辞書、やらないことと理由 |
-| `slides` スキルの `references/feedback.md` | tool-slides 自体（このスキル・check_doc・claims.py など）の不具合や改善点を作者に送るとき。利用者に頼まれたときだけ |
+| `slides` スキルの `references/feedback.md` | tool-docs 自体（このスキル・check_doc・claims.py など）の不具合や改善点を作者に送るとき。利用者に頼まれたときだけ |
 
 ## 成果物と置き場所（1案件＝1フォルダ `<yyyy-mm-dd>-<kebab-name>/`）
 
@@ -42,9 +42,9 @@ hooks:
 |---|---|---|---|
 | 主張の表 | `claims.csv` | `templates/claims.csv` | `scripts/claims.py` |
 | 設計書（組み替え） | `design/<文書名>.md` | `templates/design_doc.md` | `scripts/check_doc.py`（`--render` で Mermaid を PNG にして目視） |
-| 確認型スライド | `index.qmd` | tool-slides の `decks/_template_confirm/index.qmd` | slides の `lint_slides.py` と `render_check.sh` |
+| 確認型スライド | `index.qmd` | tool-docs の `decks/_template_confirm/index.qmd` | slides の `lint_slides.py` と `render_check.sh` |
 
-置き場所と呼び方は `slides` スキルの「デッキの保存先と、スキルの呼び方」に従う（tool-slides の外なら `python3 ~/.claude/skills/design-doc/scripts/...`）。**tool-slides は公開リポジトリなので、仕事の原文・削った段落の一覧・案件の語はコミットしない**（原文は `design/_source/` に置く。.gitignore 済み）。
+置き場所と呼び方は `slides` スキルの「デッキの保存先と、スキルの呼び方」に従う（tool-docs の外なら `python3 ~/.claude/skills/design-doc/scripts/...`）。**tool-docs は公開リポジトリなので、仕事の原文・削った段落の一覧・案件の語はコミットしない**（原文は `design/_source/` に置く。.gitignore 済み）。
 見本: `decks/2026-10-01-invoice-ocr-confirm/`（架空の題材。確認型5枚＋付録3枚、運用・移行設計の改稿案、主張19件）。
 
 ## 規則の要点（一覧は `references/rules.md`）

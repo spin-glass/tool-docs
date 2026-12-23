@@ -3,7 +3,7 @@
 //   npm run link -- <外のフォルダ>            足す（フォルダ名＝id。index.tsx の id と同じにする）
 //   npm run link -- --remove <外のフォルダ>   外す
 //   npm run link -- --list                    一覧
-// 外のフォルダの場面は、部品を `@tool-slides/parts`、型を `@tool-slides/video` から読む（雛形と同じ）。
+// 外のフォルダの場面は、部品を `@tool-docs/parts`、型を `@tool-docs/video` から読む（雛形と同じ）。
 import { existsSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -23,7 +23,7 @@ const write = (dirs) => {
   }
   const lines = [
     "// 生成物（npm run link）。リポジトリの外の動画の一覧。git に入れない（.gitignore）。手で直さない",
-    'import type { Video } from "@tool-slides/video";',
+    'import type { Video } from "@tool-docs/video";',
     ...dirs.map((d, i) => `import v${i} from "${d}";`),   // フォルダの index.tsx
     "",
     `export const LOCAL: Video[] = [${dirs.map((_, i) => `v${i}`).join(", ")}];`,
