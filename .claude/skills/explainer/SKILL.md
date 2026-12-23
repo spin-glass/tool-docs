@@ -1,6 +1,6 @@
 ---
 name: explainer
-description: 1人で見て聞く解説動画を Remotion（tool-slides の videos/）で作る・直す。聞き手・見たあとにしてほしいこと・長さを決め、場面ごとの骨子（問い・形・一言）の承認を取ってから台本の文を書き、声と語の時刻を作り、話す語の瞬間に画面が変わる場面を書いて、コマで検収する。映して話す発表と配る資料は slides スキル。
+description: 1人で見て聞く解説動画を Remotion（tool-docs の videos/）で作る・直す。聞き手・見たあとにしてほしいこと・長さを決め、場面ごとの骨子（問い・形・一言）の承認を取ってから台本の文を書き、声と語の時刻を作り、話す語の瞬間に画面が変わる場面を書いて、コマで検収する。映して話す発表と配る資料は slides スキル。
 allowed-tools:
   - read
   - grep
@@ -36,7 +36,7 @@ hooks:
 ## 置き場所
 
 1本＝1フォルダ `videos/<yyyy-mm-dd>-<name>/`（`script.md`・`Scenes.tsx`・`index.tsx`・`timeline.json`）。作るときは `cd videos && npm run new -- <yyyy-mm-dd>-<name>`（雛形 `_template` を写し、`src/videos.ts` に足す）。
-声（`public/<id>/`）・`cache/`・`out/`（mp4）は git に入れない。**仕事の内容は公開リポジトリ（tool-slides）に入れない。** 仕事の動画は、リポジトリの外に作る：`npm run new -- <外のパス>/<yyyy-mm-dd>-<name>`（雛形を写し、git に入れない一覧 `videos/local.gen.ts` に足す。既にあるフォルダは `npm run link -- <フォルダ>`、外すのは `npm run link -- --remove <フォルダ>`）。部品・react・remotion は tool-slides の `videos/` のものを使うので、外のフォルダに node_modules は要らない。声は `videos/public/<id>/` に入る。tts・check・check_video・render はフォルダのパスでも呼べる。
+声（`public/<id>/`）・`cache/`・`out/`（mp4）は git に入れない。**仕事の内容は公開リポジトリ（tool-docs）に入れない。** 仕事の動画は、リポジトリの外に作る：`npm run new -- <外のパス>/<yyyy-mm-dd>-<name>`（雛形を写し、git に入れない一覧 `videos/local.gen.ts` に足す。既にあるフォルダは `npm run link -- <フォルダ>`、外すのは `npm run link -- --remove <フォルダ>`）。部品・react・remotion は tool-docs の `videos/` のものを使うので、外のフォルダに node_modules は要らない。声は `videos/public/<id>/` に入る。tts・check・check_video・render はフォルダのパスでも呼べる。
 Remotion は個人と3人以下の組織は無料。4人以上の会社の仕事として作るなら会社のライセンスが要る（本人に伝えて止める）。
 
 ## 1. 目的（生成禁止ゲート）
@@ -87,4 +87,4 @@ timeline.json が台本と合わなければ、検査が `timeline-stale` を出
 5. `npm run render -- <id>` → `<id>/out/<id>.mp4`。公開は本人が手でする（自動で上げない）。動画の公開先と R2 は今は作らない（本人の決定 2026-12-15）
 6. 報告には、省いた検査（聞き取りを飛ばした、読み手に見せていない場面）と、直していない warning を書く
 
-tool-slides 自体（スキル・検査・部品）の不具合や改善点は、頼まれたときだけ slides スキルの `references/feedback.md` の手順で送る。
+tool-docs 自体（スキル・検査・部品）の不具合や改善点は、頼まれたときだけ slides スキルの `references/feedback.md` の手順で送る。

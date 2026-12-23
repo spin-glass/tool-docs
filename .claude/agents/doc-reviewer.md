@@ -22,7 +22,7 @@ tools: Read, Grep, Glob, Bash
 
 ## 先に走らせる検査
 
-tool-slides のスキルが入っていれば（`~/.claude/skills/` か、リポジトリの `.claude/skills/`）、対象に応じて次を走らせ、その出力を根拠に使う。出力をそのまま写さず、資料としての適切さに実際に影響するかを確認してから指摘に挙げる。
+tool-docs のスキルが入っていれば（`~/.claude/skills/` か、リポジトリの `.claude/skills/`）、対象に応じて次を走らせ、その出力を根拠に使う。出力をそのまま写さず、資料としての適切さに実際に影響するかを確認してから指摘に挙げる。
 
 - デッキ: `python3 ~/.claude/skills/slides/scripts/lint_slides.py <対象>`（block・warning と「見た範囲」の行）
 - 設計書: `python3 ~/.claude/skills/design-doc/scripts/check_doc.py <対象>`

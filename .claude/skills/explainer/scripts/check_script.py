@@ -33,7 +33,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
 SHARED = REPO / "shared"
 if not (SHARED / "textcheck.py").is_file():
-    sys.exit(f"tool-slides の shared/ が見つからない: {SHARED}（スキルはコピーせず、リポジトリへのリンクで入れる）")
+    sys.exit(f"tool-docs の shared/ が見つからない: {SHARED}（スキルはコピーせず、リポジトリへのリンクで入れる）")
 sys.path[:0] = [str(HERE), str(SHARED)]
 import acceptance  # noqa: E402
 import brief  # noqa: E402

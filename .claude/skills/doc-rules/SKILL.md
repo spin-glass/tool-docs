@@ -59,6 +59,6 @@ python3 <scripts>/check_text.py 説明.md
 ## 決まりを書く場所
 
 - どの言葉の規則がどの種類の文書に効くかは、決まりの台帳（リポジトリの `shared/rules.md`）が正本。文書を書くときに読む必要は無い。
-- 利用者が「この語を使わない」と決めた語は、利用者ごとの辞書（`~/.config/tool-slides/ng_words.md`）に書く。
+- 利用者が「この語を使わない」と決めた語は、利用者ごとの辞書（`~/.config/tool-docs/ng_words.md`。改名前の `~/.config/tool-slides/` にだけあれば、そのファイル）に書く。
   PR Description に効かせる語は、囲みの1行目を ```` ```ng:banned pr ```` にする（社名など、公開の PR に書かない語）。
 - 決まりへの指摘や不具合は、利用者に頼まれたときに、`slides` スキルの `references/feedback.md` の手順で作者に送る。

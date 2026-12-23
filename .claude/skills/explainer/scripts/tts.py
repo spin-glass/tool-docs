@@ -1,7 +1,7 @@
 """台本（<動画のフォルダ>/script.md）から、文ごとの声と語の時刻を作り、1本の声と timeline.json にまとめる。
 
 使い方（videos/ で）: npm run tts -- <動画のフォルダ名>
-  = uv run --no-project --with edge-tts python -I <tool-slides>/.claude/skills/explainer/scripts/tts.py <動画のフォルダ>
+  = uv run --no-project --with edge-tts python -I <tool-docs>/.claude/skills/explainer/scripts/tts.py <動画のフォルダ>
 - 出力: <フォルダ>/timeline.json（語の時刻。小さいのでコミットする）、videos/public/<フォルダ名>/narration.wav（git に入れない）
 - 声は Edge（script.md の voice。既定 ja-JP-NanamiNeural）。文ごとに <フォルダ>/cache/ へ保存し、文が変わらなければ作り直さない。
 - 語の時刻は Edge の WordBoundary（100ns 単位）。合図 [語]{名前} は、その語を言い始める時刻（秒）になる。

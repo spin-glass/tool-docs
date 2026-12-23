@@ -15,14 +15,14 @@
 ## デッキの保存先と、スキルの呼び方
 
 1発表＝1フォルダで、`<yyyy-mm-dd>-<kebab-name>/index.qmd` に作る。雛形は `decks/_template/index.qmd`。
-置く場所は、このスキルのリポジトリ（tool-slides）で作業しているかどうかで変える。
+置く場所は、このスキルのリポジトリ（tool-docs）で作業しているかどうかで変える。
 
 | 作業している場所 | デッキの保存先 | 検査と描画の呼び方 |
 |---|---|---|
-| tool-slides の中 | `decks/<yyyy-mm-dd>-<kebab-name>/` | `python3 .claude/skills/slides/scripts/lint_slides.py decks/<name>/index.qmd` のようにリポジトリ相対で呼ぶ |
+| tool-docs の中 | `decks/<yyyy-mm-dd>-<kebab-name>/` | `python3 .claude/skills/slides/scripts/lint_slides.py decks/<name>/index.qmd` のようにリポジトリ相対で呼ぶ |
 | 他のプロジェクト | そのプロジェクトか個人の保存先（仕事の内容を公開リポジトリに入れない） | `python3 ~/.claude/skills/slides/scripts/lint_slides.py <デッキ>/index.qmd` のようにユーザーレベルのスキルを呼ぶ |
 
-**`render_check.sh` はどちらでも同じ見た目で描画する。** デッキから上に辿って `_quarto.yml` を持つフォルダが見つかればそのプロジェクトで描画し、見つからなければ tool-slides の `_quarto.yml`・`theme/`・`filters/` で一時プロジェクトを組んで描画し、1つにまとめた HTML をデッキの隣に置く。
+**`render_check.sh` はどちらでも同じ見た目で描画する。** デッキから上に辿って `_quarto.yml` を持つフォルダが見つかればそのプロジェクトで描画し、見つからなければ tool-docs の `_quarto.yml`・`theme/`・`filters/` で一時プロジェクトを組んで描画し、1つにまとめた HTML をデッキの隣に置く。
 
-描画に使う Python は `$SLIDES_PYTHON` → プロジェクトの `.venv` → tool-slides の `.venv` の順に探す。tool-slides に `.venv` が無ければ `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` で作る。
-デッキから `imgfig`・`figs` を import するときは、tool-slides の中なら `Path("../../.claude/skills/slides/scripts")`、他のプロジェクトなら `Path("~/.claude/skills/slides/scripts").expanduser()` を `sys.path` に足す。
+描画に使う Python は `$SLIDES_PYTHON` → プロジェクトの `.venv` → tool-docs の `.venv` の順に探す。tool-docs に `.venv` が無ければ `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` で作る。
+デッキから `imgfig`・`figs` を import するときは、tool-docs の中なら `Path("../../.claude/skills/slides/scripts")`、他のプロジェクトなら `Path("~/.claude/skills/slides/scripts").expanduser()` を `sys.path` に足す。

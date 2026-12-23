@@ -10,7 +10,7 @@ hook が無くても検査が抜けないよう、**SKILL.md の検証の手順�
 
 ## Devin CLI
 
-hook と実行の許可を、リポジトリの `.devin/` に置く（tool-slides には置いてある）。他のリポジトリでは、パスを `$HOME/.claude/skills/...`（ユーザーレベルのスキル）にする。
+hook と実行の許可を、リポジトリの `.devin/` に置く（tool-docs には置いてある）。他のリポジトリでは、パスを `$HOME/.claude/skills/...`（ユーザーレベルのスキル）にする。
 
 `.devin/hooks.v1.json`（Stop で2つの検査を走らせる）:
 
@@ -51,7 +51,7 @@ hook と実行の許可を、リポジトリの `.devin/` に置く（tool-slide
 ```
 
 - 検査は `CLAUDE_PROJECT_DIR` で対象のリポジトリを知るので、`$DEVIN_PROJECT_DIR` を渡す。
-- `--hook` は git で変更のあるデッキ・設計書だけを見る（tool-slides の外では `decks/` に置いていないデッキは見ない）。リポジトリの外のデッキは、手順どおり `lint_slides.py <デッキ>/index.qmd` を自分で走らせる。
+- `--hook` は git で変更のあるデッキ・設計書だけを見る（tool-docs の外では `decks/` に置いていないデッキは見ない）。リポジトリの外のデッキは、手順どおり `lint_slides.py <デッキ>/index.qmd` を自分で走らせる。
 
 ## hook が無いエージェント
 

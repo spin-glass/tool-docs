@@ -115,6 +115,10 @@ class Outside(unittest.TestCase):
                 self.assertTrue(local.exists())
                 self.assertIn(f'"{dst.resolve()}"', local.read_text(encoding="utf-8"))   # リンクをたどった本当のパス
                 self.assertFalse((dst / "node_modules").exists())
+                for f in dst.glob("*.tsx"):                     # 改名前に作った動画（別名が @tool-slides/…）も動く
+                    text = f.read_text(encoding="utf-8")
+                    self.assertIn("@tool-docs/", text)
+                    f.write_text(text.replace("@tool-docs/", "@tool-slides/"), encoding="utf-8")
                 out = subprocess.run(["npx", "tsc", "--noEmit"], cwd=VIDEOS, capture_output=True, text=True, timeout=300)
                 self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
                 subprocess.run(["sh", "scripts/font.sh"], cwd=VIDEOS, check=True, capture_output=True, timeout=300)

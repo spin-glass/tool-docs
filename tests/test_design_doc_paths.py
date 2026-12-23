@@ -9,8 +9,8 @@
 import sys
 import tempfile
 import os  # noqa: E402
-# 利用者ごとの辞書（~/.config/tool-slides/ng_words.md）を読まない。手元の設定で結果を変えない（子のプロセスにも効く）
-os.environ["TOOL_SLIDES_NG_WORDS"] = os.path.join(tempfile.gettempdir(), "tool-slides-tests-no-user-ng.md")
+# 利用者ごとの辞書（~/.config/tool-docs/ng_words.md）を読まない。手元の設定で結果を変えない（子のプロセスにも効く）
+os.environ["TOOL_DOCS_NG_WORDS"] = os.path.join(tempfile.gettempdir(), "tool-docs-tests-no-user-ng.md")
 import unittest
 from pathlib import Path
 

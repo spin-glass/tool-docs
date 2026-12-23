@@ -15,7 +15,7 @@
 block:   本文にない章への参照（§3.4・3.4節・3章。「基本設計 §5.1」のように文書名つきの外部参照は見ない）、
          Mermaid の1行目が図の種類でない、Mermaid の描画エラー、placeholder（TODO・TBD・XXX・〇〇。`[要確認]` は未決の印として可）、
          claims.csv の列・状態の誤り（baseline の列がある表で、改善・増減を言う主張の baseline が空）、
-         利用者が使わないと決めた語（利用者ごとの辞書 ~/.config/tool-slides/ng_words.md の ng:banned。slides の lint と同じ）、
+         利用者が使わないと決めた語（利用者ごとの辞書 ~/.config/tool-docs/ng_words.md の ng:banned。slides の lint と同じ）、
          冗長さ: 削除候補（数字・主張ID・§・`コード`・「固有の語」・[要確認] のどれも無く、一般論・前置き・ヘッジだけの段落。
          「〜を〜する」の作業の文があれば block にせず warning）、
          文書内の同じ文の繰り返し（全角20字以上）、同じフォルダの別の設計書と同じ文（全角30字以上）

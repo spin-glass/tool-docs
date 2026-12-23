@@ -48,7 +48,7 @@ SKILL_DIR = Path(__file__).resolve().parent.parent
 # スライドと解説動画で共有する仕組み（<repo>/shared/。語の検査・前段の項目・検収の記録）
 _SHARED = Path(__file__).resolve().parents[4] / "shared"
 if not (_SHARED / "textcheck.py").is_file():
-    sys.exit(f"tool-slides の shared/ が見つからない: {_SHARED}（スキルはコピーせず、リポジトリへのリンクで入れる）")
+    sys.exit(f"tool-docs の shared/ が見つからない: {_SHARED}（スキルはコピーせず、リポジトリへのリンクで入れる）")
 sys.path.insert(0, str(_SHARED))
 import acceptance as _accept  # noqa: E402
 import brief  # noqa: E402
@@ -260,8 +260,8 @@ def load_ng_words(path: Path | None = None, doc_type: str = "slides") -> dict[st
     """ng_words.md の ```ng:<class> フェンス内を1行1正規表現として読む。フェンスに文書の種類を書いた語は、
     doc_type がその種類のときだけ読む（決まりの台帳 shared/rules.md）。
 
-    path を渡さなければ、スキルの辞書に、利用者ごとの辞書（USER_NG_FILE。既定は ~/.config/tool-slides/ng_words.md、
-    環境変数 TOOL_SLIDES_NG_WORDS で替えられる）を足して返す。利用者が「この語を使わない」と決めた語は、
+    path を渡さなければ、スキルの辞書に、利用者ごとの辞書（USER_NG_FILE。既定は ~/.config/tool-docs/ng_words.md、
+    環境変数 TOOL_DOCS_NG_WORDS で替えられる）を足して返す。利用者が「この語を使わない」と決めた語は、
     そのファイルの ```ng:banned に1行足す（block になる）。記憶に書くだけでは検査が変わらない。
     """
     if path is None:

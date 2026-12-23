@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-os.environ.setdefault("TOOL_SLIDES_NG_WORDS", os.path.join(tempfile.gettempdir(), "tool-slides-tests-no-user-ng.md"))
+os.environ.setdefault("TOOL_DOCS_NG_WORDS", os.path.join(tempfile.gettempdir(), "tool-docs-tests-no-user-ng.md"))
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / ".claude/skills/slides/scripts"
 sys.path.insert(0, str(SCRIPTS))

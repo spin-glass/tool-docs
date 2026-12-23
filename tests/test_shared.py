@@ -4,21 +4,74 @@
     .venv/bin/python -m unittest tests.test_shared -v
 """
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-os.environ["TOOL_SLIDES_NG_WORDS"] = os.path.join(tempfile.gettempdir(), "tool-slides-tests-no-user-ng.md")
+os.environ["TOOL_DOCS_NG_WORDS"] = os.path.join(tempfile.gettempdir(), "tool-docs-tests-no-user-ng.md")
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "shared"))
 sys.path.insert(0, str(ROOT / ".claude/skills/slides/scripts"))
 import acceptance  # noqa: E402
+import brand  # noqa: E402
 import brief  # noqa: E402
 import lint_slides as lint  # noqa: E402
 import textcheck  # noqa: E402
 
 NG = textcheck.load_ng_words(textcheck.NG_WORDS_FILE)
+
+
+class UserDictionary(unittest.TestCase):
+    """利用者ごとの辞書とフォントの保存先。新しい名前（tool-docs）を先に見て、無ければ改名前（tool-slides）を使う。"""
+
+    def ng_file(self, home: Path, **env: str) -> Path:
+        with mock.patch.dict(os.environ, {"HOME": str(home), **env}):
+            for k in ("TOOL_DOCS_NG_WORDS", "TOOL_SLIDES_NG_WORDS"):
+                if k not in env:
+                    os.environ.pop(k, None)
+            return textcheck.user_ng_file()
+
+    def test_new_place_first_then_old(self):
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            new, old = (home / ".config" / n / "ng_words.md" for n in ("tool-docs", "tool-slides"))
+            self.assertEqual(self.ng_file(home), new)                      # どちらも無い：新しい場所
+            old.parent.mkdir(parents=True)
+            old.write_text("```ng:banned\nダミー語\n```\n", encoding="utf-8")
+            self.assertEqual(self.ng_file(home), old)                      # 改名前の場所だけ
+            self.assertEqual(self.ng_file(home, TOOL_SLIDES_NG_WORDS="/x/old.md"), Path("/x/old.md"))
+            new.parent.mkdir(parents=True)
+            new.write_text("", encoding="utf-8")
+            self.assertEqual(self.ng_file(home), new)                      # 両方ある：新しい場所
+            self.assertEqual(self.ng_file(home, TOOL_SLIDES_NG_WORDS="/x/old.md"), Path("/x/old.md"))
+            self.assertEqual(self.ng_file(home, TOOL_SLIDES_NG_WORDS="/x/old.md", TOOL_DOCS_NG_WORDS="/x/new.md"), Path("/x/new.md"))
+
+    def test_old_place_still_blocks_in_the_checker(self):
+        # 改名前の辞書しか無い端末で、検査のコマンドがその語を止める
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            ng = home / ".config" / "tool-slides" / "ng_words.md"
+            ng.parent.mkdir(parents=True)
+            ng.write_text("```ng:banned\nダミー語\n```\n", encoding="utf-8")
+            doc = home / "a.md"
+            doc.write_text("この文にはダミー語が入っている。\n", encoding="utf-8")
+            env = {k: v for k, v in os.environ.items() if k not in ("TOOL_DOCS_NG_WORDS", "TOOL_SLIDES_NG_WORDS")}
+            r = subprocess.run([sys.executable, str(ROOT / ".claude/skills/slides/scripts/lint_slides.py"), "--text", str(doc)],
+                               capture_output=True, text=True, env={**env, "HOME": str(home)})
+            self.assertIn("banned-word", r.stdout + r.stderr)
+            self.assertNotEqual(r.returncode, 0)
+
+    def test_font_cache_reuses_the_old_folder(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"HOME": d}):
+            new, old = (Path(d) / ".cache" / n for n in ("tool-docs", "tool-slides"))
+            self.assertEqual(brand.cache_dir(), new)
+            old.mkdir(parents=True)
+            self.assertEqual(brand.cache_dir(), old)
+            new.mkdir()
+            self.assertEqual(brand.cache_dir(), new)
 
 
 class TextCheck(unittest.TestCase):

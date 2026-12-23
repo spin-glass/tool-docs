@@ -301,7 +301,7 @@ def _subset_fonts(text: str, d: Path) -> tuple[Path, Path]:
     chars = "".join(sorted(set(text) | set(" 0123456789.,:;!?%+-−()[]/ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")))
     out = []
     for w in (400, 700):
-        static = Path.home() / ".cache" / "tool-slides" / f"NotoSansJP-{w}.ttf"   # 可変→静的は重い（約10秒）ので1回だけ
+        static = brand.cache_dir() / f"NotoSansJP-{w}.ttf"   # 可変→静的は重い（約10秒）ので1回だけ
         if not static.is_file():
             static.parent.mkdir(parents=True, exist_ok=True)
             instancer.instantiateVariableFont(TTFont(_font_source()), {"wght": w}).save(static)
