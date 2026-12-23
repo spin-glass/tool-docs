@@ -2,6 +2,7 @@
 
     python3 -m unittest discover -s tests -v
 """
+import re
 import subprocess
 import sys
 import tempfile
@@ -12,7 +13,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / ".claude/skills/design-doc/scripts"))
 sys.path.insert(0, str(ROOT / ".claude/skills/slides/scripts"))
+import claims  # noqa: E402
 import lint_slides as lint  # noqa: E402
 
 NG = lint.load_ng_words(lint.NG_WORDS_FILE)   # 利用者ごとの辞書は足さない（手元の設定で結果を変えない）
@@ -173,12 +176,90 @@ class Feedback(unittest.TestCase):
         self.assertIn("標本: 人手で分類し直した写真", lint.title_list(deck))
 
 
+# 出典がこのリポジトリの外にある主張で、出典の側の都合だけで出る block：記録した版の後に出典が変わった、出典が手元に無い。
+# 引用した文が今の出典から消えた（quote-not-found のもう一方）は、主張の根拠が変わったので含めない
+OUTSIDE_RE = re.compile(r"行目 (\S+): (?:source-changed: \S+ は rev \S+ の後に\d+回変わった|quote-not-found: 出典のファイルが無い)")
+
+
+def outside_rows(deck_dir: Path) -> dict[str, dict[str, str]]:
+    """主張の表のうち、出典がこのリポジトリの外にある行（id → 行）。"""
+    f = deck_dir / "claims.csv"
+    rows = claims.load(f) if f.is_file() else []
+    return {r["id"]: r for r in rows if (src := claims._source(r, deck_dir)) and ROOT not in src.resolve().parents}
+
+
+def split_outside(deck_dir: Path, blocks: list[str]) -> tuple[list[str], list[str]]:
+    """block を (このリポジトリで直すもの, 外の出典の側の都合で出たもの) に分ける。"""
+    ids = outside_rows(deck_dir)
+    out = [b for b in blocks if (m := OUTSIDE_RE.search(b)) and m.group(1) in ids]
+    return [b for b in blocks if b not in out], out
+
+
 class Decks(unittest.TestCase):
     def test_committed_decks_pass(self):
+        # 外の出典（ほかのリポジトリのノートなど）が後から更新されただけでは落とさず、表示する。このリポジトリの変更が
+        # 原因ではなく、更新のたびに落ちると、ほかの失敗に気づけなくなるため。lint はこれまでどおり block にするので、
+        # そのデッキを直す・描画するときには止まり、出典の読み直しを求める
         for qmd in lint.all_decks(ROOT):
             with self.subTest(deck=qmd.parent.name):
                 issues = lint.check_deck(lint.parse_deck(qmd), NG)
-                self.assertEqual([i.fmt(qmd) for i in issues if i.severity == "block"], [])
+                own, outside = split_outside(qmd.parent, [i.fmt(qmd) for i in issues if i.severity == "block"])
+                self.assertEqual(own, [])
+                if outside:
+                    print(f"\nNOTE {qmd.parent.name}: 外の出典が変わったか手元に無い（主張{len(outside)}件）。"
+                          f"出典を読み直して、claims.csv の quote・claim・rev を確認する\n  {outside[0]}", file=sys.stderr)
+
+    def test_quotes_match_the_recorded_version(self):
+        # 記録した版（rev）の出典に、引用した文がある。版は変わらないので、出典が後から更新されても結果は同じ
+        checked = 0
+        for qmd in lint.all_decks(ROOT):
+            for cid, r in outside_rows(qmd.parent).items():
+                src = claims._source(r, qmd.parent)
+                if not (r.get("rev") and r.get("quote") and src.is_file()):
+                    continue
+                with self.subTest(deck=qmd.parent.name, claim=cid):
+                    got = claims._git(src, "show", f"{r['rev']}:./{src.name}")
+                    self.assertEqual(got.returncode, 0, got.stderr)
+                    self.assertIn(claims._norm(r["quote"]), claims._norm(got.stdout))
+                    checked += 1
+        if not checked:
+            self.skipTest("外の出典が手元に無い")
+
+    def test_only_outside_updates_are_set_aside(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, deck = Path(tmp) / "src", Path(tmp) / "deck"
+            repo.mkdir()
+            deck.mkdir()
+
+            def git(*args: str) -> str:
+                return subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@example.com", "-c", "user.name=t", *args],
+                                      capture_output=True, text=True, check=True).stdout.strip()
+
+            doc = repo / "note.md"
+            doc.write_text("## 結論\n\n夜間の一括処理で足りる。\n", encoding="utf-8")
+            git("init", "-q")
+            git("add", "-A")
+            git("commit", "-q", "-m", "初版")
+            rev = git("rev-parse", "--short", "HEAD")
+            table = deck / "claims.csv"
+
+            def check(path: Path = doc, rev: str = rev) -> tuple[list[str], list[str]]:
+                table.write_text("id,doc,section,claim,status,evidence,owner,target,note,path,rev,quote\n"
+                                 f"C1,ノート,結論,夜間の一括処理で足りる,方針,,,deck,,{path},{rev},夜間の一括処理で足りる。\n", encoding="utf-8")
+                return split_outside(deck, claims.validate(claims.load(table), deck))
+
+            self.assertEqual(check(), ([], []))
+            doc.write_text(doc.read_text(encoding="utf-8") + "\n## 追記\n\n条件を足す。\n", encoding="utf-8")
+            git("commit", "-q", "-am", "追記")
+            own, outside = check()                                       # 追記だけ：分けて表示する
+            self.assertEqual((own, len(outside)), ([], 1))
+            own, outside = check(path=repo / "missing.md")               # 出典が手元に無い：分けて表示する
+            self.assertEqual((own, len(outside)), ([], 1))
+            self.assertEqual(len(check(rev="0000000")[0]), 1)            # 記録した版が無い：落とす
+            doc.write_text("## 結論\n\n専用枠を契約する。\n", encoding="utf-8")
+            git("commit", "-q", "-am", "結論を変える")
+            own, _ = check()                                             # 引用した文が消えた：落とす
+            self.assertTrue(any("quote-not-found" in e for e in own), own)
 
 
 class Helpers(unittest.TestCase):
