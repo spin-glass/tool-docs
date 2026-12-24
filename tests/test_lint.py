@@ -801,6 +801,30 @@ class AliasMix(unittest.TestCase):
         self.assertNotIn(("warning", "alias-mix"), self.found(two))
 
 
+class TakeawayInTable(unittest.TestCase):
+    """持ち帰る一言の数が表の中にしか無ければ warning（受信箱 #41）。"""
+
+    HEAD, found = FeedbackRules2.HEAD, FeedbackRules2.found
+    TABLE = "| 月 | 保留 | 誤り率 |\n|---|---|---|\n| 4月 | 40件 | 3.2% |\n| 5月 | 12件 | 1.1% |\n"
+
+    def slide(self, body: str, takeaway: str = "保留が12件に減った") -> str:
+        return (f"## 保留の件数 {{kicker=\"結果\"}}\n\n<!-- type: table -->\n<!-- takeaway: {takeaway} -->\n"
+                f"<!-- focus: 大きな数字 -->\n\n{body}\n")
+
+    def test_number_only_in_table(self):
+        self.assertIn(("warning", "takeaway-in-table"), self.found(self.slide(self.TABLE)))
+
+    def test_number_outside_table_passes(self):
+        body = "[12件]{.big}\n\n" + self.TABLE
+        self.assertNotIn(("warning", "takeaway-in-table"), self.found(self.slide(body)))
+
+    def test_no_number_or_no_table_passes(self):
+        self.assertNotIn(("warning", "takeaway-in-table"), self.found(self.slide(self.TABLE, takeaway="保留が減った")))
+        self.assertNotIn(("warning", "takeaway-in-table"), self.found(self.slide("- 5月の保留は12件")))
+        # 一言の数が枚のどこにも無い（コードで埋める数など）なら出さない
+        self.assertNotIn(("warning", "takeaway-in-table"), self.found(self.slide(self.TABLE, takeaway="保留が7割減った")))
+
+
 class Acceptance(unittest.TestCase):
     """検収の記録（受信箱 #16 の1-5・2-4）と、作り込みを時間に合わせる pace（10）。"""
 
