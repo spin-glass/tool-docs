@@ -902,6 +902,31 @@ def _chrome():
     return shutil.which("google-chrome") or shutil.which("chromium")
 
 
+class RenderQuartoFailure(unittest.TestCase):
+    """render_check.sh が quarto render の失敗を黙って終えず、理由を出す（受信箱 #36。前は --quiet が理由も消していた）。"""
+
+    @unittest.skipUnless(_chrome(), "Chrome が無い")
+    def test_failure_shows_quarto_output(self):
+        import os
+        for script, want in (('echo "架空のエラー: 書き込めない" >&2; exit 3', "架空のエラー: 書き込めない"),
+                             ("exit 1", "出力なし")):
+            with tempfile.TemporaryDirectory() as d:
+                bin_ = Path(d) / "bin"
+                bin_.mkdir()
+                fake = bin_ / "quarto"
+                fake.write_text(f"#!/bin/bash\n{script}\n", encoding="utf-8")
+                fake.chmod(0o755)
+                deck = Path(d) / "deck"
+                deck.mkdir()
+                (deck / "index.qmd").write_text("---\ntitle: 架空\n---\n\n## 枚\n\n本文\n", encoding="utf-8")
+                env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "SLIDES_NO_FETCH": "1"}
+                out = subprocess.run(["bash", str(ROOT / ".claude/skills/slides/scripts/render_check.sh"), str(deck / "index.qmd")],
+                                     capture_output=True, text=True, timeout=60, env=env)
+                self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
+                self.assertIn("quarto render が失敗した", out.stderr)
+                self.assertIn(want, out.stderr)
+
+
 class RenderRightEdge(unittest.TestCase):
     """render_check.sh が、要素の枠ではなく中の文字で右端の越えを測り、越えた要素を名前つきで出す。"""
 
