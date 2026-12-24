@@ -1227,6 +1227,8 @@ def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | Non
 
         visible = [(ln, strip_md(t)) for ln, t in s.body]
         visible = [(ln, t) for ln, t in visible if t]
+        if not s.appendix:
+            issues.extend(check_alias_mix(s))
 
         # 確認型: 1枚＝決めたこと1つ＋確認点1つ（ゴースト段階は <!-- check: --> のコメントでよい）
         if confirm and not s.appendix and status != "ghost":
@@ -1692,6 +1694,27 @@ def char_limits(deck: Deck, s: Slide) -> tuple[str, str]:
         title = f"題 全角{zen_len(plain):g}字／上限 {tl:g}字"
     chars = sum(zen_len(t) for t in (strip_md(t) for _, t in s.body) if t)
     return title, f"本文 全角{chars:g}字／上限 {lim['body_chars_block']:g}字"
+
+
+# 同じものを指す呼び名の組（受信箱 #40）。1枚の中（題・本文・表）で、同じ組の語が2つ以上出たら warning（alias-mix）。
+# 比べる元と先の呼び名は、題で「現行」、表の見出しで「旧方式」のように揺れやすく、読み手は同じものか止まって考える
+ALIAS_GROUPS = [
+    ("比べる元", ["現行", "旧方式", "従来方式", "既存方式", "旧版"]),
+    ("比べる先", ["新方式", "新版", "変更後", "提案方式"]),
+]
+
+
+def check_alias_mix(s: Slide) -> list[Issue]:
+    """1枚の中で、同じものを指す呼び名の組の語が2つ以上出ていれば warning。"""
+    text = "\n".join([strip_md(s.title or "")] + [re.sub(r"<!--.*?-->", "", t) for _, t in s.body])
+    out = []
+    for name, words in ALIAS_GROUPS:
+        found = [w for w in words if w in text]
+        if len(found) >= 2:
+            out.append(Issue("warning", s.line, s, "alias-mix",
+                             f"同じものを指すらしい呼び名が混ざっている（{name}：{'・'.join(f'「{w}」' for w in found)}）。"
+                             "題・本文・表の見出しで呼び名を1つにそろえる（別のものなら、違いが分かる名前にする）"))
+    return out
 
 
 def standalone_texts(deck: Deck) -> list[tuple[Slide, str]]:

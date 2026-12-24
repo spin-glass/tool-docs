@@ -782,6 +782,25 @@ class FeedbackRules2(unittest.TestCase):
         self.assertNotIn("一言", text)          # 持ち帰る一言は読み手に渡さない（読み手の言い直しと比べるため）
 
 
+class AliasMix(unittest.TestCase):
+    """1枚の中で、同じものを指す呼び名の組の語が2つ以上出たら warning（受信箱 #40）。"""
+
+    HEAD, found, slide = FeedbackRules2.HEAD, FeedbackRules2.found, FeedbackRules2.slide
+
+    def test_title_and_table_header_names_differ(self):
+        body = "| | 旧方式 | 新方式 |\n|---|---|---|\n| 誤り率 | 3% | 1% |\n"
+        self.assertIn(("warning", "alias-mix"), self.found(self.slide("新しい読み取りが現行を上回った", body)))
+
+    def test_same_name_passes(self):
+        body = "| | 現行 | 新方式 |\n|---|---|---|\n| 誤り率 | 3% | 1% |\n"
+        self.assertNotIn(("warning", "alias-mix"), self.found(self.slide("新方式が現行を上回った", body)))
+
+    def test_each_slide_is_separate(self):
+        # 別の枚で別の呼び名を使っても、この検査は出さない（1枚の中だけを見る）
+        two = self.slide("現行の誤り率", "- 月40件の保留") + "\n" + self.slide("旧方式の手順", "- 3つの手順")
+        self.assertNotIn(("warning", "alias-mix"), self.found(two))
+
+
 class Acceptance(unittest.TestCase):
     """検収の記録（受信箱 #16 の1-5・2-4）と、作り込みを時間に合わせる pace（10）。"""
 
