@@ -1229,6 +1229,7 @@ def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | Non
         visible = [(ln, t) for ln, t in visible if t]
         if not s.appendix:
             issues.extend(check_alias_mix(s))
+            issues.extend(check_takeaway_buried(s))
 
         # 確認型: 1枚＝決めたこと1つ＋確認点1つ（ゴースト段階は <!-- check: --> のコメントでよい）
         if confirm and not s.appendix and status != "ghost":
@@ -1715,6 +1716,30 @@ def check_alias_mix(s: Slide) -> list[Issue]:
                              f"同じものを指すらしい呼び名が混ざっている（{name}：{'・'.join(f'「{w}」' for w in found)}）。"
                              "題・本文・表の見出しで呼び名を1つにそろえる（別のものなら、違いが分かる名前にする）"))
     return out
+
+
+TAKEAWAY_NUM_RE = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def check_takeaway_buried(s: Slide) -> list[Issue]:
+    """持ち帰る一言（takeaway）の数が、枚の中で表の中にしか無ければ warning（受信箱 #41）。
+    表のほかの数と同じ大きさで並ぶと、いちばん言いたい数が埋もれる。題・本文（表の外）に1つでもあれば出さない。"""
+    if not s.takeaway:
+        return []
+    nums = TAKEAWAY_NUM_RE.findall(s.takeaway)
+    if not nums:
+        return []
+    rows = [re.sub(r"<!--.*?-->", "", t) for _, t in s.body if re.match(r"\s*\|", t)]
+    if not rows:
+        return []
+    outside = "\n".join([strip_md(s.title or "")] + [re.sub(r"<!--.*?-->", "", t) for _, t in s.body
+                                                        if not re.match(r"\s*\|", t)])
+    in_table = [n for n in nums if any(re.search(rf"(?<![\d.]){re.escape(n)}(?![\d])", r) for r in rows)]
+    if not in_table or any(re.search(rf"(?<![\d.]){re.escape(n)}(?![\d])", outside) for n in nums):
+        return []
+    return [Issue("warning", s.line, s, "takeaway-in-table",
+                  f"持ち帰る一言の数（{'・'.join(in_table)}）が表の中にしか無い。表のほかの数と同じ大きさで埋もれるので、"
+                  "表の外に大きく出す（`[数]{.big}` か `[文]{.lead}`。slide_types.md の「表が中心の枚」）")]
 
 
 def standalone_texts(deck: Deck) -> list[tuple[Slide, str]]:
