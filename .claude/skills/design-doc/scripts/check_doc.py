@@ -99,6 +99,19 @@ MERMAID_CLASSES = {
     "band": "fill:#ffffff,stroke:#d0d7de,color:#57606a",    # まとまり（subgraph。題を必ず付ける）
 }
 MERMAID_CLASSES_TEXT = "\n".join(f"  classDef {k} {v}" for k, v in MERMAID_CLASSES.items())
+# システム構成・データの流れの図（図の中に `%% figure: system` と書いた図だけ。受信箱 #35）の classDef。
+# 流れ図の5つに足して使う。破線（-.->）は起動・実行の順、太線（==>）はデータの流れ。凡例は図の中に leg の箱で置く
+MERMAID_SYSTEM_CLASSES = {
+    "step": "fill:#eef4fb,stroke:#0b5cad,stroke-width:2px,color:#1f2328",   # 処理のステップ（番号つきの角丸 `S1(["…"])`）
+    "svc": "fill:#fff8e1,stroke:#9a6700,color:#1f2328",                    # サービス（四角）
+    "store": "fill:#ecfdf5,stroke:#1a7f37,color:#1f2328",                  # データの保存先（円柱 `W[("…")]`）
+    "ext": "fill:#f6f8fa,stroke:#8c959f,color:#57606a",                    # 外部システム（灰の四角）
+    "leg": "fill:none,stroke:#d0d7de,font-size:13px,text-align:left",       # 凡例（字数を数えない）
+}
+MERMAID_SYSTEM_CLASSES_TEXT = "\n".join(f"  classDef {k} {v}" for k, v in MERMAID_SYSTEM_CLASSES.items())
+MERMAID_FLOW_RE = re.compile(r"^(flowchart|graph)\b")
+SYSTEM_FIGURE_RE = re.compile(r"^\s*%%\s*figure:\s*system\s*$", re.M)
+HTML_TAG_RE = re.compile(r"</?(?:span|b|i|small)\b[^>]*>")
 LABEL_NODE_MAX = 12     # 箱のラベルの1行（全角）。超えると Mermaid が語の途中で自動的に折り返す（「未処／理」「何／件」）
 LABEL_EDGE_MAX = 8      # 辺のラベルの1行（全角）。長い条件は線と重なる。「見分け方」の箱に出すか2行に折る
 CAPTION_RE = re.compile(r"^(?:>\s*)?(?:\*{1,2})?[図表]\s*[0-9０-９]")
@@ -243,6 +256,8 @@ def check_document(path: Path, render: bool = False) -> list[Issue]:
         # 右端が欠ける（「0.7以上」→「0.7以」、「原文 §3」→「原文 §」。2026-10-05 にこの環境でも辺・ノードの両方で再現した）。
         # 目視と描き直しの往復を1回で済ませるため warning にする
         plain = "\n".join(l for l in labels_body.splitlines() if not l.strip().startswith(("%%", "classDef", "class ", "style ")))
+        if MERMAID_FLOW_RE.match(head) and SYSTEM_FIGURE_RE.search(body):
+            plain = system_labels(body, plain)
         risky = []
         for m in re.finditer(r'\[\[?"?([^\]"]+)"?\]?\]|\{"?([^}"]+)"?\}|\(\["?([^\]"]+)"?\]\)|\|"?([^|"]+)"?\|', plain):
             lab = next(g for g in m.groups() if g)
@@ -385,12 +400,24 @@ def flowchart_graph(body: str):
     return nodes, edges, member, subs
 
 
+def system_labels(body: str, plain: str) -> str:
+    """システム構成の図（`%% figure: system`）のラベルの文から、凡例の箱（leg）の行と文字飾りのタグ（<span style=…>・<b>）を除く。
+    凡例は本体より小さく、記号と色の見本が入るので、箱の字数と半角の検査に数えない（受信箱 #35）。"""
+    legs = set(re.findall(r"([A-Za-z_][\w-]*)[^\n]*?:::leg\b", plain))
+    legs |= {x for l in body.splitlines() for n in re.findall(r"^\s*class\s+([\w,-]+)\s+leg\b", l) for x in n.split(",")}
+    plain = "\n".join(l for l in plain.splitlines() if not any(re.match(rf"\s*{re.escape(n)}\b", l) for n in legs))
+    return HTML_TAG_RE.sub("", plain)
+
+
 def check_mermaid_figure(ln: int, body: str, lines: list[str]) -> list[Issue]:
     """図の形（表・手順にすべき流れ図）、ラベルの長さ、共通の classDef、図の下の題を見る。"""
     out: list[Issue] = []
     head = next((l.strip() for l in body.splitlines() if l.strip() and not l.strip().startswith("%%")), "")
     is_flow = bool(re.match(r"^(flowchart|graph)\b", head))
+    system = is_flow and bool(SYSTEM_FIGURE_RE.search(body))
     plain = "\n".join(l for l in body.splitlines() if not l.strip().startswith(("%%", "classDef", "class ", "style ")))
+    if system:
+        plain = system_labels(body, plain)
     # ラベルの長さと「。」（1つの箱に2文を詰めない）
     if is_flow:
         long_lines, sentences = [], []
@@ -439,7 +466,7 @@ def check_mermaid_figure(ln: int, body: str, lines: list[str]) -> list[Issue]:
             out.append(Issue("warning", ln, "mermaid-shape",
                              f"互いにつながらない流れが{len(multi)}つ並んでいる。行と列の対応（いつ・何を・どうする）なので、"
                              "図をやめて表にする（行＝周期や段、列＝何を・どうする）"))
-        elif len(nodes) >= 4 and len(multi) == 1 and max(outdeg.values(), default=0) <= 1 \
+        elif not system and len(nodes) >= 4 and len(multi) == 1 and max(outdeg.values(), default=0) <= 1 \
                 and max(indeg.values(), default=0) <= 1 and len(edges) < len(nodes | subs):
             out.append(Issue("warning", ln, "mermaid-shape",
                              f"分岐も合流も戻りも無い一本道（{len(nodes)}個）。矢印が情報を足していないので、番号つきの手順（1. 2. …）にする。"
@@ -449,14 +476,17 @@ def check_mermaid_figure(ln: int, body: str, lines: list[str]) -> list[Issue]:
     for l in body.splitlines():
         t = l.strip()
         m = re.match(r"^classDef\s+([\w-]+)\s+(.*?);?$", t)
-        if m and MERMAID_CLASSES.get(m.group(1)) != m.group(2).replace(" ", ""):
+        allowed = {**MERMAID_CLASSES, **MERMAID_SYSTEM_CLASSES} if system else MERMAID_CLASSES
+        if m and allowed.get(m.group(1)) != m.group(2).replace(" ", ""):
             custom.append(f"classDef {m.group(1)}")
         elif t.startswith("style "):
             custom.append(t[:24])
     if custom:
         out.append(Issue("warning", ln, "mermaid-classdef",
                          "共通の5つ以外の色の指定（" + "、".join(custom[:4]) + "）。図ごとに色を決めず、"
-                         "`check_doc.py --mermaid-classes` の5行（start・gate・sign・human・band）を貼って class で割り当てる"))
+                         "`check_doc.py --mermaid-classes` の5行（start・gate・sign・human・band）を貼って class で割り当てる"
+                         + ("。システム構成の図は `--mermaid-classes system` の5行（step・svc・store・ext・leg）も使える。"
+                            "まとまりの枠は style ではなく `class <subgraph> band`" if system else "")))
     # 図の下の題（「図3 …」）
     end = mermaid_block_end(lines, ln)
     j = end
@@ -591,14 +621,15 @@ def main() -> int:
     ap.add_argument("--paragraphs", action="store_true", help="原文の全段落の一覧（4分類の作業表）を出す")
     ap.add_argument("--mermaid-init", nargs="?", const="16px", metavar="SIZE",
                     help="Mermaid の先頭に置く色と文字の1行を出す（スライドでは 24px）")
-    ap.add_argument("--mermaid-classes", action="store_true",
-                    help="流れ図の末尾に貼る共通の classDef 5行を出す（start・gate・sign・human・band）")
+    ap.add_argument("--mermaid-classes", nargs="?", const="flow", choices=["flow", "system"],
+                    help="流れ図の末尾に貼る共通の classDef 5行を出す（start・gate・sign・human・band）。"
+                         "system で、システム構成の図（`%%%% figure: system`）に足す5行（step・svc・store・ext・leg）")
     args = ap.parse_args()
     if args.mermaid_init:
         print(MERMAID_INIT.replace('"16px"', f'"{args.mermaid_init}"'))
         return 0
     if args.mermaid_classes:
-        print(MERMAID_CLASSES_TEXT)
+        print(MERMAID_SYSTEM_CLASSES_TEXT if args.mermaid_classes == "system" else MERMAID_CLASSES_TEXT)
         return 0
     if args.hook:
         return run_hook()

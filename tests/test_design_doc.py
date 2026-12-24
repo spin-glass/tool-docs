@@ -514,6 +514,38 @@ class Figures(TempDoc):
         self.assertTrue(check_doc.MERMAID_INIT.startswith('%%{init: {"theme": "base", "fontFamily"'))
         self.assertEqual(check_doc.MERMAID_CLASSES_TEXT.count("classDef "), 5)
 
+    SYSTEM_FIG = (
+        "flowchart LR\n"
+        "  SCH[\"スケジューラー<br>毎時\"]:::svc\n"
+        "  IN[(\"入力の<br>保存先\")]:::store\n"
+        "  subgraph JOB[\"毎時の処理\"]\n"
+        "    S1([\"<b>1 読み込み</b><br>一覧を読む\"]):::step\n"
+        "    S2([\"<b>2 変換</b><br>結果を作る\"]):::step\n"
+        "  end\n"
+        "  DST[\"外部システム<br>結果を取り込む\"]:::ext\n"
+        "  SCH -.-> S1 -.-> S2\n"
+        "  IN ==> S1 ==> S2 ==> DST\n"
+        "  LG[\"<span style='color:#9a6700'>┈┈▶</span> 起動・実行の順<br><b>━━▶</b> データの流れ\"]:::leg\n"
+        "  LG ~~~ IN\n")
+
+    def system_doc(self, declare: bool):
+        body = ("%% figure: system\n" if declare else "") + self.SYSTEM_FIG + check_doc.MERMAID_CLASSES_TEXT + "\n" \
+            + check_doc.MERMAID_SYSTEM_CLASSES_TEXT + "\n  class JOB band\n"
+        return self.doc(f"# 題\n\n## 1. 構成\n\n```mermaid\n{body}```\n\n図1 毎時の集計の構成\n")
+
+    def test_system_figure_classes_and_legend(self):
+        """システム構成の図（`%% figure: system`）は step・svc・store・ext・leg を使え、凡例の箱とタグは字数に数えない（受信箱 #35）。"""
+        path = self.system_doc(True)
+        for rule in ("mermaid-classdef", "mermaid-label", "mermaid-halfwidth", "mermaid-shape"):
+            self.assertEqual(self.messages(path, rule), [], rule)
+        self.assertEqual(check_doc.MERMAID_SYSTEM_CLASSES_TEXT.count("classDef "), 5)
+
+    def test_undeclared_figure_keeps_flow_rules(self):
+        # 宣言の無い図は今までどおり（流れ図の5つ以外の色は warning）。既存の図の結果は変わらない
+        msgs = self.messages(self.system_doc(False), "mermaid-classdef")
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("classDef step", msgs[0])
+
 
 class FeedbackDesignDoc(TempDoc):
     """受信箱 #16 の残り: 比べる相手（baseline）、まだ決めていない点を載せない確認型、見込みの額、利用者ごとの辞書。"""
