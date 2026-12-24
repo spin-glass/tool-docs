@@ -328,6 +328,25 @@ class StandaloneTexts(unittest.TestCase):
             self.assertEqual([q.name for q in paths], ["slide-02.md"])
             self.assertEqual(paths[0].read_text(encoding="utf-8"), text)
 
+    def test_standalone_tells_the_char_limits(self):
+        """slide-reader が上限の中に収まる直し方を返せるよう、題と本文の今の字数と上限を頭に書く（受信箱 #32）。
+        版（slide_version）は枚の中身だけで作るので、この行を足しても既存の返事は古い扱いにならない。"""
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "index.qmd"
+            p.write_text("---\ntitle: 架空\n---\n\n<!-- audience: 経理部長 -->\n\n"
+                         "## 読み取りの流れ {kicker=\"設計\"}\n\n- 保留だけ確認する\n", encoding="utf-8")
+            deck = lint.parse_deck(p)
+            s, text = lint.standalone_texts(deck)[0]
+            self.assertIn("<!-- 字数: 題 全角7字／上限 20字・本文 全角", text)
+            self.assertIn("／上限 250字", text)
+            before = lint.slide_version(s)
+            self.assertEqual(before, lint.slide_version(lint.parse_deck(p).slides[s.index - 1]))
+            p.write_text(p.read_text(encoding="utf-8").replace("---\n\n", "density: document\ntitle-style: sentence\n---\n\n", 1),
+                         encoding="utf-8")
+            text = lint.standalone_texts(lint.parse_deck(p))[0][1]
+            self.assertIn("題 全角7字／上限 40字", text)
+            self.assertIn("／上限 500字", text)
+
 
 class TitleStyle(unittest.TestCase):
     """title-style: short（既定）＝章ラベル＋短い見出し、sentence＝完全文のアクションタイトル。確認型は常に sentence。"""
