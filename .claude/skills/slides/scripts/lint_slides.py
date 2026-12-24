@@ -1072,24 +1072,14 @@ def check_deck(deck: Deck, ng: dict[str, list[re.Pattern]], baseline: Deck | Non
                             f"{deck.meta['audience-scope'][1]!r}"))
     issues += check_outside_sources(deck)
     title_limit = LIMITS["confirm_title_chars_block"] if confirm else LIMITS["title_chars_block"]
-    title_style = str(deck.front.get("title-style", "")).strip().strip("\"'")
-    if not title_style:
-        # 宣言の無いデッキ: 本編に章ラベルが1つでもあれば short（既定）。1つも無ければ、既定が short に変わる前
-        # （eb0c6c1）からある完全文のデッキとみなして sentence で見て、宣言を促す warning を1件だけ出す。
-        # 本編の枚が無い qmd（付録だけを別のファイルに分けたもの）は、付録の枚の見出しで同じ判定をする
-        main = [s for s in deck.slides if s.level == 2 and not s.appendix] \
-            or [s for s in deck.slides if s.level == 2]
-        if main and not any(s.kicker for s in main):
-            title_style = "sentence"
-            if not confirm:
-                issues.append(Issue("warning", 1, None, "title-style-undeclared",
-                                    "title-style の宣言が無く、章ラベルも無いので完全文（sentence）として見た。YAML に "
-                                    "`title-style: sentence` を足すか、`## 見出し {kicker=\"章\"}` の短い見出し（short）に直す"))
-        else:
-            title_style = "short"
-    elif title_style not in TITLE_STYLES:
-        issues.append(Issue("block", 1, None, "title-style", f"title-style は {' / '.join(TITLE_STYLES)} だけ: {title_style!r}"))
-        title_style = "short"
+    title_style, style_note = resolve_title_style(deck, confirm)
+    if style_note == "undeclared" and not confirm:
+        issues.append(Issue("warning", 1, None, "title-style-undeclared",
+                            "title-style の宣言が無く、章ラベルも無いので完全文（sentence）として見た。YAML に "
+                            "`title-style: sentence` を足すか、`## 見出し {kicker=\"章\"}` の短い見出し（short）に直す"))
+    elif style_note == "invalid":
+        issues.append(Issue("block", 1, None, "title-style",
+                            f"title-style は {' / '.join(TITLE_STYLES)} だけ: {str(deck.front.get('title-style', '')).strip()!r}"))
     if confirm:
         title_style = "sentence"   # 確認型は「〜を〜に変えます」の完全文（design-doc スキル）
     density = str(deck.front.get("density", "")).strip().strip("\"'")
@@ -1664,6 +1654,46 @@ def title_list(deck: Deck) -> str:
     return "\n".join(out)
 
 
+def resolve_title_style(deck: Deck, confirm: bool) -> tuple[str, str | None]:
+    """デッキのタイトルの様式（short / sentence）と、その決まり方（None・"undeclared"・"invalid"）。
+    宣言の無いデッキ: 本編に章ラベルが1つでもあれば short（既定）。1つも無ければ、既定が short に変わる前
+    （eb0c6c1）からある完全文のデッキとみなして sentence。本編の枚が無い qmd（付録だけを別のファイルに分けたもの）は、
+    付録の枚の見出しで同じ判定をする。確認型は sentence（design-doc スキル）。"""
+    style = str(deck.front.get("title-style", "")).strip().strip("\"'")
+    note = None
+    if not style:
+        main = [s for s in deck.slides if s.level == 2 and not s.appendix] \
+            or [s for s in deck.slides if s.level == 2]
+        if main and not any(s.kicker for s in main):
+            style, note = "sentence", "undeclared"
+        else:
+            style = "short"
+    elif style not in TITLE_STYLES:
+        style, note = "short", "invalid"
+    if confirm:
+        style = "sentence"
+    return style, note
+
+
+def char_limits(deck: Deck, s: Slide) -> tuple[str, str]:
+    """枚の題と本文の今の字数と上限（check_deck の title-length・body-chars と同じ数え方）。slide-reader に渡すファイルの頭に書き、
+    上限の中に収まる直し方（置き換える・ほかを削って足す・ノートへ）を返させる（受信箱 #32）。(題の行, 本文の行)。"""
+    confirm = deck.meta.get("kind", (0, ""))[1] == "confirm"
+    style, _ = resolve_title_style(deck, confirm)
+    density = str(deck.front.get("density", "")).strip().strip("\"'")
+    lim = {**LIMITS, **DENSITY_LIMITS.get(density, {})}
+    plain = strip_md(s.title)
+    if is_mostly_ascii(plain):
+        words = len(plain.split())
+        title = f"題 {words}語／上限 {8 if style == 'short' else LIMITS['title_words_block']}語"
+    else:
+        tl = (LIMITS["short_title_chars_block"] if style == "short"
+              else LIMITS["confirm_title_chars_block"] if confirm else LIMITS["title_chars_block"])
+        title = f"題 全角{zen_len(plain):g}字／上限 {tl:g}字"
+    chars = sum(zen_len(t) for t in (strip_md(t) for _, t in s.body) if t)
+    return title, f"本文 全角{chars:g}字／上限 {lim['body_chars_block']:g}字"
+
+
 def standalone_texts(deck: Deck) -> list[tuple[Slide, str]]:
     """本編の各枚について、その枚だけを見た読み手に渡す文（聴衆の1行、タイトル、見える本文、画像の代替テキスト）。
     ノート・コメント・コード・他の枚は入れない。1枚ごとに別のコンテキストで読ませ、知らない語（デッキの中で作った
@@ -1680,7 +1710,9 @@ def standalone_texts(deck: Deck) -> list[tuple[Slide, str]]:
         if s.appendix or not has_content(s):
             continue
         head = ((s.kicker + "｜") if s.kicker else "") + strip_md(s.title)
-        lines = [f"<!-- 枚: slide-{s.index:02d}・版: {slide_version(s)} -->", *(header or ["<!-- 聴衆: -->"]), "",
+        tl, bl = char_limits(deck, s)
+        lines = [f"<!-- 枚: slide-{s.index:02d}・版: {slide_version(s)} -->", *(header or ["<!-- 聴衆: -->"]),
+                 f"<!-- 字数: {tl}・{bl}（直し方はこの上限の中に収める） -->", "",
                  f"## {head}" if s.title else "## (タイトルなし)", ""]
         for _, raw in s.body:
             t = re.sub(r"<!--.*?-->", "", raw).rstrip()
