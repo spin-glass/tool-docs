@@ -116,6 +116,28 @@ PREV="$(cat "$REPORT" 2>/dev/null || true)"
 TMP_BASE="${TMPDIR:-/tmp}"; TMP_BASE="${TMP_BASE%/}"
 NEW="$(mktemp "$TMP_BASE/render_check.XXXXXX")"
 
+# quarto render の出力はファイルに取り、成功したら捨て、失敗したら末尾を出してから止める。
+# 前は --quiet で流していたが、--quiet は失敗の理由も消す（Python のエラーも出ない）。たとえば書き込み先を絞った環境（Quarto のログの保存先、macOS では
+# ~/Library/Application Support/quarto/logs に書けない）で、何も出さずに終了コード1で止まっていた（受信箱 #36）
+run_quarto() {  # $1 = 作業ディレクトリ, 残り = quarto render の引数
+  local dir="$1"; shift
+  local log; log="$(mktemp "$TMP_BASE/render_check_quarto.XXXXXX")"
+  local code=0
+  (cd "$dir" && IMGFIG_REPORT="$NEW" quarto render "$@" --to revealjs) >"$log" 2>&1 || code=$?
+  if (( code != 0 )); then
+    echo "quarto render が失敗した（終了コード ${code}）。出力：" >&2
+    if [[ -s "$log" ]]; then
+      tail -n 40 "$log" >&2
+    else
+      echo "  （出力なし。Quarto が自分のログやキャッシュの保存先に書けていないことがある。" >&2
+      echo "  書き込み先を絞った環境なら、その外で流して理由を見る）" >&2
+    fi
+    rm -f "$log"
+    exit 1
+  fi
+  rm -f "$log"
+}
+
 # 描画した HTML を、プロジェクトの output-dir の有無にかかわらず見つける
 find_html() {  # $1 = プロジェクト根, $2 = 根からの相対パス（.qmd）
   local root="$1" rel="$2" c
@@ -127,7 +149,7 @@ find_html() {  # $1 = プロジェクト根, $2 = 根からの相対パス（.qm
 
 if [[ -n "$PROJECT" ]]; then
   REL="${QMD#"$PROJECT"/}"
-  (cd "$PROJECT" && IMGFIG_REPORT="$NEW" quarto render "$REL" --to revealjs --quiet)
+  run_quarto "$PROJECT" "$REL"
   RENDER_HTML="$(find_html "$PROJECT" "$REL")" || { echo "HTML が出力されていない（${PROJECT}）" >&2; exit 1; }
   HTML="$RENDER_HTML"
 else
@@ -150,7 +172,7 @@ else
   rm -rf "$TMP_PROJECT/decks/$(basename "$DECK_DIR")/_check"
   REL="decks/$(basename "$DECK_DIR")/$(basename "$QMD")"
   # 外に置くデッキは1つにまとめた HTML にする（デッキの隣に資材のフォルダを作らない）
-  (cd "$TMP_PROJECT" && IMGFIG_REPORT="$NEW" quarto render "$REL" --to revealjs --quiet -M embed-resources:true)
+  run_quarto "$TMP_PROJECT" "$REL" -M embed-resources:true
   RENDER_HTML="$(find_html "$TMP_PROJECT" "$REL")" || { echo "HTML が出力されていない（一時プロジェクト）" >&2; exit 1; }
   HTML="${QMD%.qmd}.html"
   # Quarto が一時プロジェクトの _output ではなく入力の隣へ出す場合もあるため、同じファイルならコピーしない
