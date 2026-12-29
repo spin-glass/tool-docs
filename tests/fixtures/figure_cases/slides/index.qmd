@@ -1,0 +1,87 @@
+---
+title: "図の見本（架空）"
+motion: false
+---
+
+```{python}
+#| echo: false
+import sys
+from pathlib import Path
+for d in [Path.cwd(), *Path.cwd().parents]:
+    if (d / ".claude/skills/slides/scripts/parts.py").is_file():
+        sys.path.insert(0, str(d / ".claude/skills/slides/scripts"))
+        break
+import os
+if os.environ.get("TOOL_DOCS_ROOT"):
+    sys.path.insert(0, os.environ["TOOL_DOCS_ROOT"] + "/.claude/skills/slides/scripts")
+import parts
+```
+
+## 締めにかかる日数 {kicker="経理"}
+
+```{python}
+#| echo: false
+#| output: asis
+print(parts.bars(["手で照合", "自動で照合"], [5, 2], highlight="自動で照合", unit="日", alt="手で照合は5日、自動で照合は2日"))
+```
+
+## 請求書の確認の流れ {kicker="経理"}
+
+```{python}
+#| echo: false
+#| output: asis
+print(parts.flow("""
+direction: right
+read: 請求書を読み取る
+judge: 読み取りは確か？
+auto: 自動で登録
+man: 担当者が確認
+read -> judge
+judge -> auto: はい
+judge -> man: いいえ
+man -> auto
+""", alt="読み取りが確かなら自動で登録し、確かでなければ担当者が確認してから登録する"))
+```
+
+## 問い合わせの内訳 {kicker="窓口"}
+
+```{python}
+#| echo: false
+#| output: asis
+print(parts.pictos(10, highlight=3))
+```
+
+## 配送の時間 {kicker="配送"}
+
+```{=html}
+<div style="display:flex;gap:80px;align-items:center;margin-top:60px">
+  <div style="width:760px">
+    <div style="height:64px;width:300px;background:#0b5cad;margin-bottom:40px"></div>
+    <div style="height:64px;width:700px;background:#0b5cad"></div>
+  </div>
+  <div style="font-size:44px;font-weight:700;line-height:1.6">42分・18分<br>今の経路・新しい経路</div>
+</div>
+```
+
+## 予約の待ち時間 {kicker="窓口"}
+
+```{python}
+#| echo: false
+#| output: asis
+print(parts.bars(["窓口", "Web", "アプリ"], [20, 8, 5], highlight="Web", unit="分", alt="窓口20分、Web 8分、アプリ5分"))
+```
+
+## 申請の差し戻し {kicker="総務"}
+
+```{=html}
+<div style="margin-top:40px;font-size:28px;font-weight:700">
+  <div style="margin-bottom:12px">紙の申請</div>
+  <div style="display:flex;width:1080px;color:#fff;margin-bottom:56px">
+    <div style="width:30%;background:#b35900;padding:14px">差し戻し30件</div><div style="width:70%;background:#0b5cad;padding:14px">受理70件</div>
+  </div>
+  <div style="margin-bottom:12px">電子の申請</div>
+  <div style="display:flex;width:420px;color:#fff;margin-left:300px">
+    <div style="width:55%;background:#b35900;padding:14px">受理380件</div><div style="width:45%;background:#0b5cad;padding:14px">差し戻し20件</div>
+  </div>
+</div>
+```
