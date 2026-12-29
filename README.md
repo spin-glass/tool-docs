@@ -179,7 +179,8 @@ decks/<yyyy-mm-dd>-<name>/index.qmd   1発表 = 1フォルダ
 .claude/skills/japanese-tech-writing/ ・cognitive-rhythm-writing/ ・argument-gap-edit/  日本語の技術文書の文章規範・緩急の設計・論証の筋の点検（Unlicense）
 .claude/agents/doc-reviewer.md    検算レビュー用のサブエージェント（案件の観点は呼び出し時にパスで渡す）
 .claude/agents/slide-reader.md    1枚だけを読む読み手（`lint_slides.py --standalone` の出力を1枚ずつ渡し、単体で通じるかを返す）
-.claude/agents/slide-glance.md    1枚の PNG だけを見る聞き手（最初に目が行く所と一言を返す。持ち帰る一言と比べる）
+.claude/agents/slide-glance.md    1枚の PNG だけを見る聞き手（最初に目が行く所と一言を返す）。設計書の図にも使う
+.claude/agents/takeaway-match.md  先に決めた一言と、聞き手の答えを文だけで比べる照合役（作り手は自分で照合しない）
 decks/<name>/claims.csv, design/  （設計書の案件のみ）主張の表と、組み替えた設計書（Markdown＋Mermaid）
 decks/_template_confirm/          確認型スライドの雛形（kind: confirm）
 decks/<name>/prepare.py, data/    （画像のデッキのみ）前処理と、その結果のスコア・サムネイル・出典

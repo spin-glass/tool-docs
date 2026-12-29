@@ -4,6 +4,7 @@
   python3 scripts/figure_cases.py render                       # 12枚の PNG を作る（モデルは呼ばない）
   python3 scripts/figure_cases.py run --role glance [--reps 3] # 担当に1枚ずつ見せて答えを保存する（claude の CLI）
   python3 scripts/figure_cases.py show --role glance           # 答えと、期待する判定を並べて出す
+  python3 scripts/figure_cases.py run --role match             # 照合役に、文の組（match_pairs.json）を1回でまとめて渡す
 
 保存先は --out（既定 ~/.cache/tool-docs/figure_cases）。担当の指示文は .claude/agents/<担当>.md をそのまま使う。
 呼び出すたびに新しい会話で、見本の名前・言いたいこと・本文は、担当に要るもの以外は渡さない。標準ライブラリのみ。
@@ -22,10 +23,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "shared"))
+import acceptance  # noqa: E402
+
 CASES_DIR = ROOT / "tests/fixtures/figure_cases"
 OUT = Path.home() / ".cache/tool-docs/figure_cases"
 MAX_CALLS = 60          # 1回の run で呼ぶ上限
-ROLES = {"glance": "slide-glance"}
+ROLES = {"glance": "slide-glance", "match": "takeaway-match"}
 
 
 def load_cases(path: Path | None = None) -> list[dict]:
@@ -71,6 +75,17 @@ def render(out: Path) -> list[Path]:
     return [Path(p) for p in paths]
 
 
+def load_pairs() -> list[dict]:
+    return load_cases(CASES_DIR / "match_pairs.json")
+
+
+def match_request(pairs: list[dict]) -> str:
+    """照合の依頼。検収（shared/acceptance.py の write_match_request）と同じ形。"""
+    return "# 照合の依頼\n\n" + "\n".join(
+        f"## {p['id']}（版 {acceptance.match_version(p['takeaway'], p['answer'])}）\n\n"
+        f"- 言いたいこと: {p['takeaway']}\n- 読み手の答え: {p['answer']}\n" for p in pairs)
+
+
 def request(role: str, case: dict, png: Path) -> str:
     """担当に渡す文。"""
     if role == "glance":
@@ -95,17 +110,23 @@ def answer_file(out: Path, role: str, case_id: str, rep: int) -> Path:
 
 
 def run(role: str, out: Path, model: str, reps: int, jobs: int, only: set[str]) -> int:
-    cases = [c for c in load_cases() if not only or c["id"] in only]
-    if len(cases) * reps > MAX_CALLS:
-        raise SystemExit(f"呼び出しが {len(cases) * reps} 回になる（上限 {MAX_CALLS} 回）。--reps か --only で減らす")
+    if role == "match":
+        folder = out / "match"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "match.md").write_text(match_request(load_pairs()), encoding="utf-8")
+        todo = [("all", f"照合の依頼: {folder / 'match.md'}", folder, i) for i in range(1, reps + 1)]
+    else:
+        png = out / "png"
+        todo = [(c["id"], request(role, c, png / f"{blind_name(c['id'])}.png"), png, i)
+                for c in load_cases() if not only or c["id"] in only for i in range(1, reps + 1)]
+    if len(todo) > MAX_CALLS:
+        raise SystemExit(f"呼び出しが {len(todo)} 回になる（上限 {MAX_CALLS} 回）。--reps か --only で減らす")
     system = agent_prompt(ROLES[role])
-    todo = [(c, i) for c in cases for i in range(1, reps + 1)]
 
-    def one(job: tuple[dict, int]) -> bool:
-        c, i = job
-        png = out / "png" / f"{blind_name(c['id'])}.png"
-        d = call(system, request(role, c, png), model, png.parent, "Read")
-        f = answer_file(out, role, c["id"], i)
+    def one(job: tuple[str, str, Path, int]) -> bool:
+        key, prompt, folder, i = job
+        d = call(system, prompt, model, folder, "Read")
+        f = answer_file(out, role, key, i)
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(str(d.get("result", "")).strip() + "\n", encoding="utf-8")
         return not d.get("is_error")
@@ -121,7 +142,22 @@ def field(text: str, name: str) -> str:
     return m.group(1).strip("* ") if m else ""
 
 
+def show_match(out: Path) -> None:
+    pairs = load_pairs()
+    for f in sorted((out / "answers/match").glob("all-*.md")):
+        got = acceptance.read_matches(f)
+        n = 0
+        for p in pairs:
+            word, why = got.get((p["id"], acceptance.match_version(p["takeaway"], p["answer"])), ("返事なし", ""))
+            n += word == p["expect"]
+            if word != p["expect"]:
+                print(f"  {p['id']} 期待 {p['expect']}／返事 {word}（{why}）「{p['takeaway']}」と「{p['answer']}」")
+        print(f"{f.stem}: {len(pairs)}組のうち{n}組が期待どおり")
+
+
 def show(role: str, out: Path) -> None:
+    if role == "match":
+        return show_match(out)
     for c in load_cases():
         want = {True: "通る", False: "通らない", None: "どちらもあり得る"}[c["expect"]["match"]]
         print(f"\n{c['id']}（{c['defect']}）言いたいこと「{c['takeaway']}」期待: {want}")
@@ -146,7 +182,7 @@ def main() -> int:
             print(p)
         return 0
     if a.command == "run":
-        if not (out / "png").is_dir():
+        if a.role != "match" and not (out / "png").is_dir():
             raise SystemExit("先に render で画像を作る")
         return run(a.role, out, a.model, a.reps, a.jobs, {x for x in a.only.split(",") if x})
     show(a.role, out)
