@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +28,7 @@ class Unit:
     takeaway: str | None  # 持ち帰る一言
     focus: str | None     # 目が行く所
     glance_version: str | None = None   # 絵の版（動画の場面は PNG の中身も入れる。無ければ version）
+    source: str = ""      # 直す前に戻すときに使うソース（枚の qmd・図の Mermaid）
 
     @property
     def picture_version(self) -> str:
@@ -70,6 +72,40 @@ def write_texts(out_dir: Path, prefix: str, items: list[tuple[str, str]]) -> lis
 
 
 MATCH_RE = re.compile(r"^[^\w\n]*([\w.-]+)[ \t]*（[ \t]*版[ \t:：]*([0-9a-f]{8})[ \t]*）[ \t]*[:：][ \t]*\**(はい|一部|いいえ)\**[ \t]*[｜|]?[ \t]*(.*?)[ \t]*$", re.M)
+
+
+def regressed(reply_dir: Path, name: str, label: str, stem: str, ver: str, source: str, checks: dict[str, bool]) -> list[str]:
+    """確認の結果を版ごとに記録し、直す前の版で通っていた確認が今の版で通らなければ、WARNING の行を返す（直す前に戻す）。
+
+    記録は <name>-history.json。直す前のソースは before/<stem>-<版>.txt に残すので、そのまま貼り戻せる。
+    戻すかどうかは、この規則だけで決める（モデルに選ばせない）。"""
+    path = reply_dir / f"{name}-history.json"
+    try:
+        log = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        log = {}
+    runs = log.setdefault(stem, [])
+    now = next((r for r in runs if r["version"] == ver), None)
+    if now is None:
+        now = {"version": ver, "checks": {}}
+        runs.append(now)
+    now["checks"].update(checks)
+    reply_dir.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(log, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    if source:
+        keep = reply_dir / "before" / f"{stem}-{ver}.txt"
+        keep.parent.mkdir(exist_ok=True)
+        keep.write_text(source, encoding="utf-8")
+    i = runs.index(now)
+    if i == 0:
+        return []
+    old = runs[i - 1]
+    lost = [k for k, ok in checks.items() if not ok and old["checks"].get(k)]
+    if not lost:
+        return []
+    kept = reply_dir / "before" / f"{stem}-{old['version']}.txt"
+    where = f"直す前のソース: {kept}" if kept.is_file() else "git の前の版から戻す"
+    return [f"WARNING 検収: {label} は、直す前の版（{old['version']}）で通っていた確認（{'・'.join(lost)}）が通らなくなった。直す前に戻す（{where}）"]
 
 
 def match_version(takeaway: str, answer: str) -> str:
@@ -134,7 +170,7 @@ def compare(units: list[Unit], reply_dir: Path, unit: str = "枚", stem_pattern:
     miss: dict[str, list[str]] = {k: [] for k in keys}
     request, waiting = write_match_request(units, reply_dir, match_name)
     matches = read_matches(reply_dir / f"{match_name}.reply.md")
-    pairs, own = [], []
+    pairs, own, back = [], [], []
     for u in units:
         if texts:
             r = read_reply(reply_dir / f"{u.stem}.reader.md")
@@ -156,6 +192,8 @@ def compare(units: list[Unit], reply_dir: Path, unit: str = "枚", stem_pattern:
             miss["match-ng"].append(f"{u.label}（{word}）")
         elif state == "self":
             own.append(u.label)
+        if state in ("ok", "ng", "self") and g.get("版") == u.picture_version:
+            back += regressed(reply_dir, match_name, u.label, u.stem, u.picture_version, u.source, {"照合": state != "ng"})
         if g:
             pairs.append(f"  {u.title} 一言「{u.takeaway or '（無い）'}」／{picture} だけの読み手「{g.get('この枚が言っていること', '?')}」"
                          f"（照合: {word or 'なし'}／目が行く所: {g.get('最初に目が行く所', '?')}／focus: {u.focus or '（無い）'}）")
@@ -168,7 +206,7 @@ def compare(units: list[Unit], reply_dir: Path, unit: str = "枚", stem_pattern:
         "match": f"言いたいことと読み手の答えの照合が無い{unit}（照合役 takeaway-match に {request} を渡す）",
         "match-ng": f"読み手の答えが言いたいことと食い違う{unit}（{unit}を1回だけ直して見せ直す。shared/rules.md「見る順番と、直す回数」）",
     }
-    warns = [f"WARNING 検収: {say[k]}: {'・'.join(v[:12])}{'…' if len(v) > 12 else ''}" for k, v in miss.items() if v]
+    warns = [f"WARNING 検収: {say[k]}: {'・'.join(v[:12])}{'…' if len(v) > 12 else ''}" for k, v in miss.items() if v] + back
     stem = stem_pattern
     done_g = len(units) - len(miss["glance"]) - len(miss["glance-old"])
     done_r = f"slide-reader {len(units) - len(miss['reader']) - len(miss['reader-old'])}/{len(units)}{unit}、" if texts else ""

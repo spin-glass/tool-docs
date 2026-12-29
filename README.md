@@ -181,6 +181,7 @@ decks/<yyyy-mm-dd>-<name>/index.qmd   1発表 = 1フォルダ
 .claude/agents/slide-reader.md    1枚だけを読む読み手（`lint_slides.py --standalone` の出力を1枚ずつ渡し、単体で通じるかを返す）
 .claude/agents/slide-glance.md    1枚の PNG だけを見る聞き手（最初に目が行く所と一言を返す）。設計書の図にも使う
 .claude/agents/takeaway-match.md  先に決めた一言と、聞き手の答えを文だけで比べる照合役（作り手は自分で照合しない）
+.claude/agents/figure-design.md    図のデザインの担当（印の意味・数値の位置など5項目を はい・いいえ で返す。依頼は `--design` が書く）
 .claude/agents/figure-facts.md     図の語・数値・矢印が本文と出典にあるかの照合役（依頼は `--facts` が書く）
 decks/<name>/claims.csv, design/  （設計書の案件のみ）主張の表と、組み替えた設計書（Markdown＋Mermaid）
 decks/_template_confirm/          確認型スライドの雛形（kind: confirm）

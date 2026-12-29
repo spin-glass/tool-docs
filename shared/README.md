@@ -9,6 +9,7 @@
 | 語の検査（使わない語・未確定の記述・上からの言い方・中身のない語・職場で使わない言い方・決めさせる言い方・見たか分からない資料・作り手の呼び名） | `shared/textcheck.py`＋辞書 `.claude/skills/slides/references/ng_words.md`＋利用者ごとの辞書 | `lint_slides.py`（枚の本文と `--text`）、`check_doc.py` | 台本の文の検査 |
 | どの規則がどの種類の文書に、どの重さで効くか（決まりの台帳） | `shared/rules.md`（`textcheck.rules_for` が読む）。事例は `tests/fixtures/rule_cases.md` | 列 `slides`・`design-doc`・`text` | 列 `script` |
 | 図の語・数値・矢印が本文にあるかの照合（箱と矢印は機械で一覧にする） | `shared/figure_facts.py`＋`.claude/agents/figure-facts.md` | `lint_slides.py --facts`・`check_doc.py --facts` | — |
+| 図のデザインのレビュー（5項目。直すのは印と位置だけ）と、悪くなった直しを戻す判定 | `shared/figure_design.py`＋`.claude/agents/figure-design.md`、`acceptance.regressed` | `lint_slides.py --design`・`check_doc.py --design` | 戻す判定だけ |
 | 図の確認を何を・だれが見るかと、直す回数の上限 | `shared/rules.md`「図の決まり」（`tests/test_figure_rules.py` が実際の検査と比べる） | 列 `slides`・`design-doc` | 列 `script` |
 | 作る前に決める項目（聞き手・してほしいこと・長さ・骨子の承認と承認し直し） | `shared/brief.py` | デッキの頭の `<!-- audience: … -->` | 台本 `script.md` の先頭の YAML |
 | 検収の記録（別のコンテキストの読み手の返事を、今の版と比べる。言いたいこととの照合も別の担当） | `shared/acceptance.py`＋`.claude/agents/slide-reader.md`・`slide-glance.md`・`takeaway-match.md` | 1枚＝1単位（`_check/standalone/slide-NN.*`）。設計書は1つの図＝1単位（`check_doc.py --accept`） | 1場面＝1単位 |

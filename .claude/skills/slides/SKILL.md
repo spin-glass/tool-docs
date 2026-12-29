@@ -138,7 +138,7 @@ Python は `$SLIDES_PYTHON` → プロジェクトの `.venv` → tool-docs の 
 2. 直すのは違反した枚だけ。デッキ全体を再生成しない
 3. `lint_slides.py --standalone <デッキ>` で各枚の見える文を1枚1ファイルに書き出し、サブエージェント `slide-reader` に1枚ずつ（他の枚を渡さずに）読ませ、返事を `_check/standalone/slide-NN.reader.md` にそのまま保存する。「通じない語」が返った枚は、その枚の中で中身に言い換えて読ませ直す
 3a. 描画のあと、全枚の PNG をサブエージェント `slide-glance` に1枚ずつ（PNG だけを）見せ、最初に目が行く所と一言を返させる。返事を `slide-NN.glance.md` にそのまま保存する。`takeaway` との照合は自分でせず、`--accept` が書く `match.md` を照合役 `takeaway-match` に1回渡し、返事を `match.reply.md` の末尾に足す。「はい」でない枚を直す（`--standalone` が枚ごとの PNG の場所と版を出す）。3・3a の直しは1枚1回まで（順番と止めどきは `shared/rules.md`「見る順番と、直す回数」）
-3b. 人に見せる前の区切りで `lint_slides.py --facts <デッキ>` を走らせ、図の語・数値・矢印と本文・ノート・主張の表を並べた依頼を `figure-facts` に1回渡す（返事は `slide-facts.reply.md` の末尾に足す）。NG は図か本文を直す
+3b. 人に見せる前の区切りで `lint_slides.py --facts <デッキ>` を走らせ、図の語・数値・矢印と本文・ノート・主張の表を並べた依頼を `figure-facts` に1回渡す（返事は `slide-facts.reply.md` の末尾に足す）。NG は図か本文を直す。同じ区切りで `--design` を走らせ、`figure-design` に印の意味と数値の位置を見せる（1回だけ）
 4. 写真を並べた枚は、主張ごとに元の写真（`imgfig.py sheet`）で1件ずつ確認する。縮小画像で済ませない
 5. `check_deck.sh <デッキ> [--prepare]` で lint → 描画 → 全枚の PNG → 検収の記録の照合を1回で回し、全枚を Read で見る（中身は `lint_slides.py`・`render_check.sh`・`lint_slides.py --accept`。block があれば描画しない）。出た WARNING は0件にする（増えたら原因を見る。返事の無い枚・古い返事・「通じる」でない返事・一言の食い違いも WARNING で出る）。「一言」と「PNG だけの読み手」の対照の行は報告に写す。直している途中は `--only 5` で直した枚だけを撮り直せる（検収では使わない）。`pace: quick` のデッキでは直した枚だけを描き、省いた検査を最後に出す（報告に写す。急ぎが終わったら `--full`）
 6. `quarto render` で出力する。PDF は `render_check.sh <デッキ> --pdf`。公開は tool-docs の `scripts/publish.sh`（中のデッキだけ）
