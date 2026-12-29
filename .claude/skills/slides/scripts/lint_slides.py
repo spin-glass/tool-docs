@@ -9,6 +9,7 @@
   python lint_slides.py --text 説明.md             # qmd 以外の文（シートの見出し・説明の文・返事の下書き）に語の検査だけ
   python lint_slides.py --accept decks/foo/index.qmd  # 検収の記録（slide-reader・slide-glance の返事）を今の枚と比べる
   python lint_slides.py --facts decks/foo/index.qmd   # 図の語・数値・矢印が本文・ノート・主張の表にあるかの照合
+  python lint_slides.py --design decks/foo/index.qmd  # 図のデザインのレビュー（印の意味・数値の位置など）
   python lint_slides.py --changed decks/foo/index.qmd # git の HEAD から変わった枚の PNG の番号（check_deck.sh --quick）
   python lint_slides.py --quick decks/foo/index.qmd   # <!-- pace: quick --> と同じ。止めるのは placeholder・無い画像・使わない語だけ
   python lint_slides.py                          # decks/**/index.qmd を全部
@@ -52,6 +53,7 @@ if not (_SHARED / "textcheck.py").is_file():
     sys.exit(f"tool-docs の shared/ が見つからない: {_SHARED}（スキルはコピーせず、リポジトリへのリンクで入れる）")
 sys.path.insert(0, str(_SHARED))
 import acceptance as _accept  # noqa: E402
+import figure_design as _design  # noqa: E402
 import figure_facts as _facts  # noqa: E402
 import brief  # noqa: E402
 import stophook  # noqa: E402
@@ -1803,8 +1805,24 @@ def acceptance(deck: Deck) -> tuple[list[str], list[str]]:
     """検収の記録（_check/standalone/ の slide-NN.reader.md と slide-NN.glance.md）を今の枚と比べる。(WARNING の行, 対照の行)。
     照合の決まりは解説動画の場面と同じ（shared/acceptance.py の compare）。"""
     units = [_accept.Unit(label=f"{s.index}", title=f"{s.index}枚目", stem=f"slide-{s.index:02d}", version=slide_version(s),
-                          takeaway=s.takeaway, focus=s.focus) for s, _ in standalone_texts(deck)]
+                          takeaway=s.takeaway, focus=s.focus, source=slide_source(deck, s)) for s, _ in standalone_texts(deck)]
     return _accept.compare(units, deck.path.parent / "_check" / "standalone")
+
+
+def slide_source(deck: Deck, s: Slide) -> str:
+    """枚の qmd（見出しから次の見出しの前まで）。直す前に戻すときに使う。"""
+    end = min((x.line for x in deck.slides if x.line > s.line), default=len(deck.all_lines) + 1)
+    return "\n".join(deck.all_lines[s.line - 1:end - 1]).rstrip() + "\n"
+
+
+def design(deck: Deck) -> tuple[list[str], list[str]]:
+    """図のある本編の枚のデザインのレビュー（shared/figure_design.py）。文と表だけの枚は見ない。"""
+    shots = [_design.Shot(f"{s.index}枚目", f"slide-{s.index:02d}", slide_version(s),
+                          deck.path.parent / "_check" / f"slide-{png_number(deck, s):02d}.png", source=slide_source(deck, s))
+             for s in deck.slides if not s.appendix and (figure_sources(s)[1] or any(i.strip().startswith("{=html}") for i, _ in s.cells))]
+    if not shots:
+        return [], [f"{deck.path}: 見る図が無い"]
+    return _design.check(shots, deck.path.parent / "_check/standalone", "slide")
 
 
 FACT_CALL_RE = re.compile(r"\b(?:parts\.(?:flow|bars|echart_bars|echart|stack|stat|interval|cards|steps|pictos)|figs\.\w+|archfig\.draw|schedule\.draw|plt\.|ax\.)")
@@ -2032,6 +2050,7 @@ def main() -> int:
     ap.add_argument("--accept", action="store_true",
                     help="検収の記録（slide-reader の返事・PNG だけを見た読み手の返事）を今の枚と比べる（check_deck.sh が描画のあとに呼ぶ）")
     ap.add_argument("--facts", action="store_true", help="図の語・数値・矢印が、同じ枚の文・ノート・主張の表にあるかの照合")
+    ap.add_argument("--design", action="store_true", help="図のデザインのレビュー（作り手とは別の担当が5項目を見る）")
     ap.add_argument("--quick", action="store_true", help="<!-- pace: quick --> と同じに扱う（止めるのは placeholder・image-missing・banned-word だけ）")
     ap.add_argument("--full", action="store_true", help="<!-- pace: quick --> のデッキでも、全部の block で止める")
     ap.add_argument("--changed", action="store_true",
@@ -2074,8 +2093,8 @@ def main() -> int:
                 png = deck.path.parent / "_check" / f"slide-{png_number(deck, s):02d}.png"
                 print(f"   {p}  ／ PNG {png}（版 {slide_version(s)}）")
             continue
-        if args.accept or args.facts:
-            warns, lines = (acceptance if args.accept else facts)(deck)
+        if args.accept or args.facts or args.design:
+            warns, lines = (acceptance if args.accept else facts if args.facts else design)(deck)
             print("\n".join(warns + lines))
             continue
         if args.changed:

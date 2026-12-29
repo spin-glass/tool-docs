@@ -6,6 +6,7 @@
   python3 scripts/figure_cases.py show --role glance           # 答えと、期待する判定を並べて出す
   python3 scripts/figure_cases.py run --role match             # 照合役に、文の組（match_pairs.json）を1回でまとめて渡す
   python3 scripts/figure_cases.py run --role facts             # 事実の照合役に、見本の3つの文書（facts_cases.json）を渡す
+  python3 scripts/figure_cases.py run --role design            # デザインの担当に、12枚を2つの文書に分けて渡す
 
 保存先は --out（既定 ~/.cache/tool-docs/figure_cases）。担当の指示文は .claude/agents/<担当>.md をそのまま使う。
 呼び出すたびに新しい会話で、見本の名前・言いたいこと・本文は、担当に要るもの以外は渡さない。標準ライブラリのみ。
@@ -30,7 +31,7 @@ import acceptance  # noqa: E402
 CASES_DIR = ROOT / "tests/fixtures/figure_cases"
 OUT = Path.home() / ".cache/tool-docs/figure_cases"
 MAX_CALLS = 60          # 1回の run で呼ぶ上限
-ROLES = {"glance": "slide-glance", "match": "takeaway-match", "facts": "figure-facts"}
+ROLES = {"glance": "slide-glance", "match": "takeaway-match", "facts": "figure-facts", "design": "figure-design"}
 
 
 def load_cases(path: Path | None = None) -> list[dict]:
@@ -116,6 +117,8 @@ def run(role: str, out: Path, model: str, reps: int, jobs: int, only: set[str]) 
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "match.md").write_text(match_request(load_pairs()), encoding="utf-8")
         todo = [("all", f"照合の依頼: {folder / 'match.md'}", folder, i) for i in range(1, reps + 1)]
+    elif role == "design":
+        todo = [(name, f"依頼: {path}", out, i) for name, path in design_requests(out).items() for i in range(1, reps + 1)]
     elif role == "facts":
         todo = [(name, f"依頼: {path}", out, i) for name, path in facts_requests(out).items() for i in range(1, reps + 1)]
     else:
@@ -161,6 +164,36 @@ def facts_requests(out: Path) -> dict[str, Path]:
             "facts": work / "_check/standalone/facts-facts.md"}
 
 
+def design_requests(out: Path) -> dict[str, Path]:
+    """実際の検査（--design）と同じ形の依頼。画像は render で作ったものを使う。"""
+    sys.path[:0] = [str(ROOT / ".claude/skills/design-doc/scripts"), str(ROOT / ".claude/skills/slides/scripts")]
+    import check_doc
+    import lint_slides
+    work = out / "design"
+    shutil.rmtree(work, ignore_errors=True)
+    shutil.copytree(CASES_DIR / "slides", work / "slides")
+    (work / "_check").mkdir()
+    (work / "slides/_check").mkdir()
+    shutil.copy(CASES_DIR / "doc.md", work / "doc.md")
+    for c in load_cases():
+        dst = f"slides/_check/slide-{c['n'] + 1:02d}.png" if c["kind"] == "slide" else f"_check/doc-fig-{c['n']:02d}.png"
+        shutil.copy(out / "png" / f"{blind_name(c['id'])}.png", work / dst)
+    check_doc.design(work / "doc.md")
+    lint_slides.design(lint_slides.parse_deck(work / "slides/index.qmd"))
+    return {"slides": work / "slides/_check/standalone/slide-design.md", "doc": work / "_check/standalone/doc-design.md"}
+
+
+def show_design(out: Path) -> None:
+    import figure_design
+    for i in sorted({f.stem.rsplit("-", 1)[1] for f in (out / "answers/design").glob("*.md")}):
+        got = {k[0]: v for f in (out / "answers/design").glob(f"*-{i}.md") for k, v in figure_design.read_replies(f).items()}
+        print(f"{i}回目")
+        for c in load_cases():
+            r = got.get(f"slide-{c['n']:02d}" if c["kind"] == "slide" else f"doc-fig-{c['n']:02d}")
+            said = [f"{figure_design.ITEMS[k][0]}（{why}）" for k, (word, why) in (r or {}).items() if word == "いいえ"]
+            print(f"   {c['id']} 期待 {c['expect']['design'] or 'なし'}／いいえ: {'・'.join(said) if r else '返事なし'}")
+
+
 def show_facts(out: Path) -> None:
     import figure_facts
     cases = load_cases(CASES_DIR / "facts_cases.json")
@@ -188,8 +221,8 @@ def show_match(out: Path) -> None:
 
 
 def show(role: str, out: Path) -> None:
-    if role in ("match", "facts"):
-        return (show_match if role == "match" else show_facts)(out)
+    if role != "glance":
+        return {"match": show_match, "facts": show_facts, "design": show_design}[role](out)
     for c in load_cases():
         want = {True: "通る", False: "通らない", None: "どちらもあり得る"}[c["expect"]["match"]]
         print(f"\n{c['id']}（{c['defect']}）言いたいこと「{c['takeaway']}」期待: {want}")
@@ -214,7 +247,7 @@ def main() -> int:
             print(p)
         return 0
     if a.command == "run":
-        if a.role == "glance" and not (out / "png").is_dir():
+        if a.role in ("glance", "design") and not (out / "png").is_dir():
             raise SystemExit("先に render で画像を作る")
         return run(a.role, out, a.model, a.reps, a.jobs, {x for x in a.only.split(",") if x})
     show(a.role, out)

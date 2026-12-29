@@ -6,6 +6,7 @@
   python3 check_doc.py --render decks/<name>/design/<doc>.md   # さらに Mermaid を PNG にする → design/_check/<doc>-fig-NN.png（Read で目視）
   python3 check_doc.py --accept decks/<name>/design/<doc>.md   # 図だけを見た読み手の返事を今の図と比べる（図の版と、照合役に渡す文も出す）
   python3 check_doc.py --facts decks/<name>/design/<doc>.md    # 図の語・数値・矢印が本文にあるかの照合（依頼を書き、返事を今の図と比べる）
+  python3 check_doc.py --design decks/<name>/design/<doc>.md   # 図のデザインのレビュー（印の意味・数値の位置など）
   python3 check_doc.py --hook                                  # Stop hook。git で変更のある decks/**/design/*.md を検査（描画も行う）
   python3 check_doc.py --candidates design/_source/<doc>.md    # 原文の削除候補・一般論の多い段落・繰り返し・構造の warning の一覧（書き直す前に）
   python3 check_doc.py --structure design/_source/<doc>.md     # 原文の章ごとの読む字数・表の割合・型・参照の数と、前置き・引く表・同じ型の連続
@@ -63,6 +64,7 @@ import structure  # noqa: E402
 import verbosity  # noqa: E402
 import brief  # noqa: E402  （shared/。verbosity が読む lint_slides が sys.path に足す）
 import acceptance  # noqa: E402  （同上）
+import figure_design  # noqa: E402  （同上）
 import figure_facts  # noqa: E402  （同上）
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
@@ -574,7 +576,7 @@ def figure_units(path: Path) -> list[acceptance.Unit]:
                 break
         units.append(acceptance.Unit(label=f"図{i}", title=f"図{i}（{ln}行）", stem=f"{path.stem}-fig-{i:02d}",
                                      version=acceptance.version(body), takeaway=said.get("takeaway") or None,
-                                     focus=said.get("focus") or None))
+                                     focus=said.get("focus") or None, source=body))
     return units
 
 
@@ -593,6 +595,21 @@ def accept_figures(path: Path) -> tuple[list[str], list[str]]:
                                       match_name=f"{path.stem}-match")
     shots = [f"  {u.stem}（版 {u.version}）: {check / (u.stem + '.png')}" for u in told]
     return warns, [*out, *lines, "slide-glance に1つずつ渡す図と版（PNG は --render が書く）:", *shots]
+
+
+def design(path: Path) -> tuple[list[str], list[str]]:
+    """本文の図のデザインのレビュー（shared/figure_design.py）。付録の図は見ない。"""
+    lines, _, blocks, _ = parse(path)
+    shots = []
+    for u in figure_units(path):
+        n = int(u.stem.rsplit("-", 1)[1])
+        after = lines[mermaid_block_end(lines, blocks[n - 1][0]):]
+        title = next((l.strip() for l in after if l.strip() and not l.strip().startswith("<!--")), "")
+        shots.append(figure_design.Shot(u.label, u.stem, u.version, path.parent / "_check" / f"{u.stem}.png",
+                                        title if CAPTION_RE.match(title) else "", u.source))
+    if not shots:
+        return [], [f"{path}: 本文に図が無い"]
+    return figure_design.check(shots, path.parent / "_check/standalone", path.stem)
 
 
 def chapter_text(path: Path, line: int) -> str:
@@ -690,6 +707,7 @@ def main() -> int:
     ap.add_argument("--render", action="store_true", help="Mermaid を PNG にして design/_check/ に置く")
     ap.add_argument("--accept", action="store_true", help="図だけを見た読み手の返事を今の図と比べる")
     ap.add_argument("--facts", action="store_true", help="図の語・数値・矢印が本文にあるかの照合")
+    ap.add_argument("--design", action="store_true", help="図のデザインのレビュー（作り手とは別の担当が5項目を見る）")
     ap.add_argument("--hook", action="store_true", help="Claude Code Stop hook として動く")
     ap.add_argument("--candidates", action="store_true", help="削除候補・一般論の多い段落・繰り返し・構造の warning の一覧を出す（原文に使う）")
     ap.add_argument("--structure", action="store_true", help="章ごとの読む字数・表の割合・型・参照の数と、構造の warning を出す（原文に使う）")
@@ -712,9 +730,9 @@ def main() -> int:
     if not args.files:
         print("対象の .md を指定する", file=sys.stderr)
         return 2
-    if args.accept or args.facts:
+    if args.accept or args.facts or args.design:
         for f in args.files:
-            warns, lines = (accept_figures if args.accept else facts)(f)
+            warns, lines = (accept_figures if args.accept else facts if args.facts else design)(f)
             print("\n".join([*warns, *lines]) or f"{f}: 本文に図が無い")
         return 0
     if args.paragraphs:
