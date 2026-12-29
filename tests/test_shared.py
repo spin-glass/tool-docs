@@ -144,6 +144,59 @@ class Acceptance(unittest.TestCase):
             self.assertIn("場面1 hook 一言「全員に出していいかを問う」／PNG だけの読み手「全員に出すか」", "\n".join(lines))
             self.assertIn("scene-NN.reader.md", lines[0])
 
+    def match_units(self, out: Path, answer="確かでないものだけ人が見る", takeaway="確認は、確かでないものだけ"):
+        u = acceptance.Unit("図1", "図1（9行）", "doc-fig-01", acceptance.version("flowchart LR"), takeaway, None)
+        (out / "doc-fig-01.glance.md").write_text(f"図: doc-fig-01（版 {u.version}）\nこの枚が言っていること: {answer}\n", encoding="utf-8")
+        return u
+
+    def test_matcher_reply_decides_and_goes_stale(self):
+        """照合役の返事で合否を決める。答えか言いたいことが変わると、前の照合は使わない。"""
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            u = self.match_units(out)
+            go = lambda unit: acceptance.compare([unit], out, unit="図", stem_pattern="doc-fig-NN", texts=False, match_name="doc-match")  # noqa: E731
+            warns, lines = go(u)
+            self.assertEqual(len(warns), 1)
+            self.assertIn("照合が無い図", warns[0])
+            self.assertTrue(any("takeaway-match に渡す" in x for x in lines))
+            request = (out / "doc-match.md").read_text(encoding="utf-8")
+            self.assertIn("言いたいこと: 確認は、確かでないものだけ", request)
+            v = acceptance.match_version(u.takeaway, "確かでないものだけ人が見る")
+            reply = out / "doc-match.reply.md"
+            for word, passed in (("はい", True), ("一部", False), ("いいえ", False)):
+                reply.write_text(f"doc-fig-01（版 {v}）: {word}｜理由\n", encoding="utf-8")
+                warns, _ = go(u)
+                self.assertEqual(warns == [], passed, word)
+            self.assertIn("いいえ：理由", warns[0])
+            self.assertFalse((out / "doc-match.md").exists(), "照合が済んだら依頼は残さない")
+            reply.write_text(f"doc-fig-01（版 {v}）: はい｜\n", encoding="utf-8")
+            warns, _ = go(self.match_units(out, answer="全部を人が見る"))
+            self.assertIn("照合が無い図", warns[0])
+            u2 = acceptance.Unit("図1", "図1", "doc-fig-01", acceptance.version("flowchart TB"), u.takeaway, None)
+            self.assertIn("今の図より古い", go(u2)[0][0])
+
+    def test_matcher_replies_are_read_line_by_line(self):
+        """理由が空の行の次の行を、理由として飲み込まない（見本の評価で見つけた）。"""
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "match.reply.md"
+            f.write_text("```\npair-01（版 6fe1d586）: はい｜\n- pair-02（版: 001404ac）: **一部**｜条件が無い\npair-03（版 d24ded07）：いいえ\n```\n", encoding="utf-8")
+            self.assertEqual(acceptance.read_matches(f), {("pair-01", "6fe1d586"): ("はい", ""), ("pair-02", "001404ac"): ("一部", "条件が無い"),
+                                                          ("pair-03", "d24ded07"): ("いいえ", "")})
+
+    def test_old_records_are_still_read(self):
+        """前の書き方（作り手が足した「一言との照合」）も読む。一致は通すが、照合役が見ていないことを出す。"""
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            u = self.match_units(out)
+            f = out / "doc-fig-01.glance.md"
+            base = f.read_text(encoding="utf-8")
+            f.write_text(base + "一言との照合: 一致\n", encoding="utf-8")
+            warns, lines = acceptance.compare([u], out, texts=False)
+            self.assertEqual(warns, [])
+            self.assertTrue(any("作り手が書いた照合だけの枚" in x for x in lines))
+            f.write_text(base + "一言との照合: 食い違い（件数を言う）\n", encoding="utf-8")
+            self.assertIn("食い違い（件数を言う）", acceptance.compare([u], out, texts=False)[0][0])
+
 
 if __name__ == "__main__":
     unittest.main()

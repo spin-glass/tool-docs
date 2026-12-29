@@ -48,6 +48,27 @@ class Cases(unittest.TestCase):
             self.assertEqual(sorted(c["n"] for c in CASES if c["kind"] == kind), list(range(1, total + 1)))
 
 
+class MatchPairs(unittest.TestCase):
+    def test_four_of_each_kind(self):
+        pairs = fc.load_pairs()
+        self.assertEqual({k: sum(p["expect"] == k for p in pairs) for k in ("はい", "一部", "いいえ")}, {"はい": 4, "一部": 4, "いいえ": 4})
+        text = fc.match_request(pairs)
+        self.assertEqual(len(re.findall(r"^## pair-\d\d（版 [0-9a-f]{8}）$", text, re.M)), 12)
+        self.assertNotIn("different", text)
+
+    def test_recorded_replies_meet_the_bar(self):
+        """記録した照合役の返事が、12組のうち11組以上で期待どおり。合否（はい か それ以外か）は全部合う。"""
+        rec = json.loads((ROOT / "experiments/2026-12-29-figure-review/answers/match.json").read_text(encoding="utf-8"))
+        for i, reply in enumerate(rec, 1):
+            f = Path(tempfile.mkdtemp()) / "r.md"
+            f.write_text(reply, encoding="utf-8")
+            got = fc.acceptance.read_matches(f)
+            words = [(p["expect"], got[(p["id"], fc.acceptance.match_version(p["takeaway"], p["answer"]))][0]) for p in fc.load_pairs()]
+            with self.subTest(run=i):
+                self.assertGreaterEqual(sum(a == b for a, b in words), 11)
+                self.assertTrue(all((a == "はい") == (b == "はい") for a, b in words))
+
+
 class Runner(unittest.TestCase):
     def test_reader_gets_no_hint(self):
         """読み手に渡す文に、見本の名前・言いたいこと・本文・欠陥の名前が入らない。"""

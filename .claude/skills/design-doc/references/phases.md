@@ -136,7 +136,12 @@
 - **作業の経緯は本文に書かない。**「〜を1つの表にした」「組み替えの作業で」「試験のため仮に決めた」は報告に書く。付録は「原文 §3 → §4.1」の対応だけ。用語は意味が2つ以上ある語だけを使う章で説明する。原文に要件表が無ければ要件表の付録は作らない。
 - 原文の業務・要件は保持し、読み順と表現だけを変える。要件の削除・変更と、表現の変更を区別して本人に示す。「別マニュアル参照」で完成扱いにしない。
 - **1段落1論点、全角200字以内。** 段落は結論の文から始める。「適切に」「必要に応じて」「〜が重要である」は、誰が・いつ・何を・どの値で、に置き換える。置き換えられなければ削る。条件が3つ以上並ぶなら表か番号つきの箇条書きにする。
-- 検査: `python3 .claude/skills/design-doc/scripts/check_doc.py --render <案件>/design/<文書名>.md`（tool-docs の外なら `python3 ~/.claude/skills/design-doc/scripts/check_doc.py --render ...`）→ `design/_check/<文書名>-fig-NN.png` を Read で全枚目視（文字の重なり・はみ出し・右端の欠け・矢印の向き・色の意味）。VSCode の Markdown プレビューで見るには拡張機能「Markdown Preview Mermaid Support」が要る。Notion に貼る場合も Mermaid のコードブロックはそのまま図になる。図の確認の順番と、直す回数の上限は `shared/rules.md`「見る順番と、直す回数」。
+- 検査: `python3 .claude/skills/design-doc/scripts/check_doc.py --render <案件>/design/<文書名>.md`（tool-docs の外なら `python3 ~/.claude/skills/design-doc/scripts/check_doc.py --render ...`）→ `design/_check/<文書名>-fig-NN.png` を Read で全枚目視（文字の重なり・はみ出し・右端の欠け・矢印の向き・色の意味）。本文の図は、自分で見るだけで終わらせない（手順は下の「図を、知らない読み手に見せる」）。VSCode の Markdown プレビューで見るには拡張機能「Markdown Preview Mermaid Support」が要る。Notion に貼る場合も Mermaid のコードブロックはそのまま図になる。図の確認の順番と、直す回数の上限は `shared/rules.md`「見る順番と、直す回数」。
+- **図を、知らない読み手に見せる（本文の図。人に見せる前の区切りで1回）。**
+  1. 図を描く前に、図のすぐ上に `<!-- takeaway: 図だけを見た人が持ち帰る一言 -->` を書く。書けない図は、要るかどうかを考え直す。
+  2. `check_doc.py --render <文書>` で PNG を作り、`check_doc.py --accept <文書>` が出す図と版を、サブエージェント `slide-glance` に1つずつ、PNG だけを渡して見せる。返事は `design/_check/standalone/<文書名>-fig-NN.glance.md` にそのまま保存する。
+  3. もう一度 `--accept` を走らせると、一言と答えを並べた `<文書名>-match.md` ができる。サブエージェント `takeaway-match` に1回渡し、返事を `<文書名>-match.reply.md` の末尾に足す。
+  4. もう一度 `--accept` を走らせ、「はい」でない図を1回だけ直して、その図だけを見せ直す。それでも通らなければ、図をやめて文か表にする。`takeaway` の無い図と付録の図は見ない。
 
 ## フェーズ3: 確認型スライド（`index.qmd`。slides の4フェーズに従う）
 

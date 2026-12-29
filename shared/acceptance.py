@@ -1,10 +1,11 @@
 """acceptance.py — 検収の記録（別のコンテキストの読み手の返事）を、今の版と比べる。スライド（1枚＝1単位）と解説動画
-（1場面＝1単位）で共有する。標準ライブラリのみ。
+（1場面＝1単位）、設計書の図（1つの図＝1単位）で共有する。標準ライブラリのみ。
 
-読み手は2人（.claude/agents/）:
-  slide-reader  単位の文だけを読み、単体で通じるかを返す → <stem>.reader.md（判定: 通じる／…）
-  slide-glance  単位の PNG だけを見て、言っていること・最初に目が行く所・持ち帰る一言との照合を返す → <stem>.glance.md
-返事には単位の版（8桁）を写させ、直したあとの古い返事を見分ける。
+読み手は2人と、照合役が1人（.claude/agents/）:
+  slide-reader    単位の文だけを読み、単体で通じるかを返す → <stem>.reader.md（判定: 通じる／…）。設計書の図では使わない
+  slide-glance    単位の PNG だけを見て、言っていること・最初に目が行く所を返す → <stem>.glance.md
+  takeaway-match  先に決めた「言いたいこと」と slide-glance の答えの文だけを比べる → match.reply.md（はい／一部／いいえ）
+返事には単位の版（8桁）を写させ、直したあとの古い返事を見分ける。合否は返事の語から規則で決める（モデルに合否を選ばせない）。
 """
 from __future__ import annotations
 
@@ -26,6 +27,10 @@ class Unit:
     takeaway: str | None  # 持ち帰る一言
     focus: str | None     # 目が行く所
     glance_version: str | None = None   # 絵の版（動画の場面は PNG の中身も入れる。無ければ version）
+
+    @property
+    def picture_version(self) -> str:
+        return self.glance_version or self.version
 
 
 def version(*parts: str) -> str:
@@ -64,45 +69,113 @@ def write_texts(out_dir: Path, prefix: str, items: list[tuple[str, str]]) -> lis
     return paths
 
 
-def compare(units: list[Unit], reply_dir: Path, unit: str = "枚", stem_pattern: str = "slide-NN",
-            picture: str = "PNG") -> tuple[list[str], list[str]]:
-    """返事を今の単位と比べる。(WARNING の行, 対照の行)。
+MATCH_RE = re.compile(r"^[^\w\n]*([\w.-]+)[ \t]*（[ \t]*版[ \t:：]*([0-9a-f]{8})[ \t]*）[ \t]*[:：][ \t]*\**(はい|一部|いいえ)\**[ \t]*[｜|]?[ \t]*(.*?)[ \t]*$", re.M)
 
-    slide-reader の返事: 無い・版が違う（直したあと読み直していない）・判定が「通じる」でない単位。
-    slide-glance の返事: 無い・版が違う・一言との照合が無いか「食い違い」の単位。
-    対照の行は、単位ごとの持ち帰る一言と、絵だけを見た読み手の一言を並べる（報告に写す）。"""
-    miss: dict[str, list[str]] = {k: [] for k in ("reader", "reader-old", "reader-ng", "glance", "glance-old", "glance-ng")}
-    pairs = []
+
+def match_version(takeaway: str, answer: str) -> str:
+    """照合の版。言いたいことか読み手の答えのどちらかが変わると変わる。"""
+    return version(takeaway.strip(), answer.strip())
+
+
+def read_matches(path: Path) -> dict[tuple[str, str], tuple[str, str]]:
+    """照合役の返事を読む：(単位の名前, 照合の版) → (はい／一部／いいえ, 理由)。同じ組が2つあれば後のもの。"""
+    if not path.is_file():
+        return {}
+    text = path.read_text(encoding="utf-8", errors="replace")
+    return {(m[1], m[2]): (m[3], m[4]) for m in MATCH_RE.finditer(text)}
+
+
+def match_of(u: Unit, glance: dict[str, str], matches: dict[tuple[str, str], tuple[str, str]]) -> tuple[str, str]:
+    """照合の結果：(状態, 言葉)。状態は ok・ng・none（照合が無い）・self（作り手が書いた照合の「一致」だけがある）。
+
+    照合役の返事があればそれだけを見る。無ければ、前の書き方（slide-glance の返事の後ろに作り手が足した
+    `一言との照合: 一致／食い違い（…）`）を読む。"""
+    answer = glance.get("この枚が言っていること", "")
+    if u.takeaway:
+        got = matches.get((u.stem, match_version(u.takeaway, answer)))
+        if got:
+            word = got[0] + (f"：{got[1]}" if got[1] else "")
+            return ("ok" if got[0] == "はい" else "ng"), word
+    old = glance.get("一言との照合", "")
+    if old.startswith("一致"):
+        return "self", old
+    return ("ng", old) if old else ("none", "照合なし")
+
+
+def write_match_request(units: list[Unit], reply_dir: Path, name: str = "match") -> tuple[Path, int]:
+    """照合役に渡す文（<name>.md）を書く。言いたいことと、今の絵を見た読み手の答えがそろっていて、照合がまだのものだけ。
+    (ファイル, 書いた数) を返す。0件なら前の依頼を消す。"""
+    path, reply = reply_dir / f"{name}.md", reply_dir / f"{name}.reply.md"
+    matches, items = read_matches(reply), []
     for u in units:
-        r = read_reply(reply_dir / f"{u.stem}.reader.md")
-        if not r:
-            miss["reader"].append(u.label)
-        elif r.get("版") != u.version:
-            miss["reader-old"].append(u.label)
-        elif r.get("判定", "").strip() != "通じる":
-            miss["reader-ng"].append(f"{u.label}（{r.get('判定', '判定なし')}）")
         g = read_reply(reply_dir / f"{u.stem}.glance.md")
+        answer = g.get("この枚が言っていること", "")
+        if not (u.takeaway and answer) or g.get("版") != u.picture_version:
+            continue
+        v = match_version(u.takeaway, answer)
+        if (u.stem, v) not in matches:
+            items.append(f"## {u.stem}（版 {v}）\n\n- 言いたいこと: {u.takeaway.strip()}\n- 読み手の答え: {answer}\n")
+    if items:
+        reply_dir.mkdir(parents=True, exist_ok=True)
+        path.write_text("# 照合の依頼\n\n" + "\n".join(items), encoding="utf-8")
+    else:
+        path.unlink(missing_ok=True)
+    return path, len(items)
+
+
+def compare(units: list[Unit], reply_dir: Path, unit: str = "枚", stem_pattern: str = "slide-NN",
+            picture: str = "PNG", texts: bool = True, match_name: str = "match") -> tuple[list[str], list[str]]:
+    """返事を今の単位と比べる。(WARNING の行, 対照の行)。照合がまだの単位があれば、照合役に渡す <match_name>.md を書く。
+
+    slide-reader の返事: 無い・版が違う（直したあと読み直していない）・判定が「通じる」でない単位（texts=False なら見ない）。
+    slide-glance の返事: 無い・版が違う単位。言いたいこととの照合: 無い・「はい」でない単位。
+    対照の行は、単位ごとの言いたいことと、絵だけを見た読み手の答えを並べる（報告に写す）。"""
+    keys = (("reader", "reader-old", "reader-ng") if texts else ()) + ("glance", "glance-old", "match", "match-ng")
+    miss: dict[str, list[str]] = {k: [] for k in keys}
+    request, waiting = write_match_request(units, reply_dir, match_name)
+    matches = read_matches(reply_dir / f"{match_name}.reply.md")
+    pairs, own = [], []
+    for u in units:
+        if texts:
+            r = read_reply(reply_dir / f"{u.stem}.reader.md")
+            if not r:
+                miss["reader"].append(u.label)
+            elif r.get("版") != u.version:
+                miss["reader-old"].append(u.label)
+            elif r.get("判定", "").strip() != "通じる":
+                miss["reader-ng"].append(f"{u.label}（{r.get('判定', '判定なし')}）")
+        g = read_reply(reply_dir / f"{u.stem}.glance.md")
+        state, word = match_of(u, g, matches) if g else ("none", "")
         if not g:
             miss["glance"].append(u.label)
-        elif g.get("版") != (u.glance_version or u.version):
+        elif g.get("版") != u.picture_version:
             miss["glance-old"].append(u.label)
-        elif not g.get("一言との照合", "").startswith("一致"):
-            miss["glance-ng"].append(f"{u.label}（{g.get('一言との照合', '照合なし')}）")
+        elif state == "none":
+            miss["match"].append(u.label)
+        elif state == "ng":
+            miss["match-ng"].append(f"{u.label}（{word}）")
+        elif state == "self":
+            own.append(u.label)
         if g:
             pairs.append(f"  {u.title} 一言「{u.takeaway or '（無い）'}」／{picture} だけの読み手「{g.get('この枚が言っていること', '?')}」"
-                         f"（目が行く所: {g.get('最初に目が行く所', '?')}／focus: {u.focus or '（無い）'}）")
+                         f"（照合: {word or 'なし'}／目が行く所: {g.get('最初に目が行く所', '?')}／focus: {u.focus or '（無い）'}）")
     say = {
         "reader": f"slide-reader の返事が無い{unit}",
         "reader-old": f"slide-reader の返事が今の{unit}より古い（版が違う。直したあと読み直していない）{unit}",
         "reader-ng": f"slide-reader の判定が「通じる」でない{unit}（拾われた語を直して読み直す）",
         "glance": f"{picture} だけを見た読み手（slide-glance）の返事が無い{unit}",
         "glance-old": f"{picture} だけを見た読み手の返事が今の{unit}より古い{unit}",
-        "glance-ng": f"持ち帰る一言との照合が無いか「食い違い」の{unit}（{unit}を直して見せ直す）",
+        "match": f"言いたいことと読み手の答えの照合が無い{unit}（照合役 takeaway-match に {request} を渡す）",
+        "match-ng": f"読み手の答えが言いたいことと食い違う{unit}（{unit}を1回だけ直して見せ直す。shared/rules.md「見る順番と、直す回数」）",
     }
     warns = [f"WARNING 検収: {say[k]}: {'・'.join(v[:12])}{'…' if len(v) > 12 else ''}" for k, v in miss.items() if v]
-    done_r = len(units) - len(miss["reader"]) - len(miss["reader-old"])
-    done_g = len(units) - len(miss["glance"]) - len(miss["glance-old"])
     stem = stem_pattern
-    head = (f"検収の記録（{reply_dir}）: slide-reader {done_r}/{len(units)}{unit}、{picture} の一言 {done_g}/{len(units)}{unit}。"
-            f"返事は {stem}.reader.md・{stem}.glance.md にそのまま保存する")
-    return warns, [head, *pairs]
+    done_g = len(units) - len(miss["glance"]) - len(miss["glance-old"])
+    done_r = f"slide-reader {len(units) - len(miss['reader']) - len(miss['reader-old'])}/{len(units)}{unit}、" if texts else ""
+    save = f"{stem}.reader.md・{stem}.glance.md" if texts else f"{stem}.glance.md"
+    lines = [f"検収の記録（{reply_dir}）: {done_r}{picture} の一言 {done_g}/{len(units)}{unit}。返事は {save} にそのまま保存する"]
+    if waiting:
+        lines.append(f"照合役 takeaway-match に渡す: {request}（{waiting}{unit}）。返事は {match_name}.reply.md の末尾に足す")
+    if own:
+        lines.append(f"作り手が書いた照合だけの{unit}（照合役は見ていない）: {'・'.join(own)}")
+    return warns, [*lines, *pairs]

@@ -4,6 +4,7 @@
 使い方:
   python3 check_doc.py decks/<name>/design/<doc>.md            # 章参照・章ごとの図・Mermaid の種類・placeholder・claims.csv
   python3 check_doc.py --render decks/<name>/design/<doc>.md   # さらに Mermaid を PNG にする → design/_check/<doc>-fig-NN.png（Read で目視）
+  python3 check_doc.py --accept decks/<name>/design/<doc>.md   # 図だけを見た読み手の返事を今の図と比べる（図の版と、照合役に渡す文も出す）
   python3 check_doc.py --hook                                  # Stop hook。git で変更のある decks/**/design/*.md を検査（描画も行う）
   python3 check_doc.py --candidates design/_source/<doc>.md    # 原文の削除候補・一般論の多い段落・繰り返し・構造の warning の一覧（書き直す前に）
   python3 check_doc.py --structure design/_source/<doc>.md     # 原文の章ごとの読む字数・表の割合・型・参照の数と、前置き・引く表・同じ型の連続
@@ -60,6 +61,7 @@ import claims as claims_mod  # noqa: E402
 import structure  # noqa: E402
 import verbosity  # noqa: E402
 import brief  # noqa: E402  （shared/。verbosity が読む lint_slides が sys.path に足す）
+import acceptance  # noqa: E402  （同上）
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 NUMBERED_RE = re.compile(r"^(\d+(?:\.\d+)*)\.?\s+")
@@ -547,6 +549,50 @@ def render_mermaid(blocks: list[str], out_dir: Path, stem: str) -> tuple[list[Pa
     return copies, errors
 
 
+# ---- 図の検収（図だけの読み手と照合。shared/acceptance.py。スライドの1枚と同じ流れを、1つの図ずつ） ------
+FIGURE_COMMENT_RE = re.compile(r"^<!--\s*(takeaway|focus)\s*:\s*(.*?)\s*-->$")
+
+
+def figure_units(path: Path) -> list[acceptance.Unit]:
+    """本文の Mermaid の図（付録は除く）。言いたいことは、図のすぐ上の `<!-- takeaway: … -->`（描く前に決めて書く）。
+    版は図のソースから作る。図の番号は `--render` の PNG（<文書名>-fig-NN.png）と同じ。"""
+    lines, headings, blocks, _ = parse(path)
+    units = []
+    for i, (ln, body) in enumerate(blocks, 1):
+        chapter = next((t for n, level, _, t in reversed(headings) if n < ln and level <= 2), "")
+        if chapter.startswith("付録"):
+            continue
+        said: dict[str, str] = {}
+        for raw in reversed(lines[:ln - 1]):
+            s = raw.strip()
+            m = FIGURE_COMMENT_RE.match(s)
+            if m:
+                said.setdefault(m.group(1), m.group(2))
+            elif s and not (s.startswith("<!--") and s.endswith("-->")):
+                break
+        units.append(acceptance.Unit(label=f"図{i}", title=f"図{i}（{ln}行）", stem=f"{path.stem}-fig-{i:02d}",
+                                     version=acceptance.version(body), takeaway=said.get("takeaway") or None,
+                                     focus=said.get("focus") or None))
+    return units
+
+
+def accept_figures(path: Path) -> tuple[list[str], list[str]]:
+    """図の検収の記録を今の図と比べる。(WARNING の行, 対照の行)。言いたいことの無い図は、見ずに NOTE で出す。"""
+    units = figure_units(path)
+    told = [u for u in units if u.takeaway]
+    check = path.parent / "_check"
+    out = []
+    if len(told) < len(units):
+        out.append(f"NOTE 言いたいことの無い図（読み手に見せない）: {'・'.join(u.label for u in units if not u.takeaway)}。"
+                   "図のすぐ上に <!-- takeaway: 図を見た人が持ち帰る一言 --> を書くと見る")
+    if not told:
+        return [], out
+    warns, lines = acceptance.compare(told, check / "standalone", unit="図", stem_pattern=f"{path.stem}-fig-NN", texts=False,
+                                      match_name=f"{path.stem}-match")
+    shots = [f"  {u.stem}（版 {u.version}）: {check / (u.stem + '.png')}" for u in told]
+    return warns, [*out, *lines, "slide-glance に1つずつ渡す図と版（PNG は --render が書く）:", *shots]
+
+
 # ---- 対象ファイルと hook ---------------------------------------------------
 def repo_root(start: Path) -> Path:
     try:
@@ -614,6 +660,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("files", nargs="*", type=Path)
     ap.add_argument("--render", action="store_true", help="Mermaid を PNG にして design/_check/ に置く")
+    ap.add_argument("--accept", action="store_true", help="図だけを見た読み手の返事を今の図と比べる")
     ap.add_argument("--hook", action="store_true", help="Claude Code Stop hook として動く")
     ap.add_argument("--candidates", action="store_true", help="削除候補・一般論の多い段落・繰り返し・構造の warning の一覧を出す（原文に使う）")
     ap.add_argument("--structure", action="store_true", help="章ごとの読む字数・表の割合・型・参照の数と、構造の warning を出す（原文に使う）")
@@ -636,6 +683,11 @@ def main() -> int:
     if not args.files:
         print("対象の .md を指定する", file=sys.stderr)
         return 2
+    if args.accept:
+        for f in args.files:
+            warns, lines = accept_figures(f)
+            print("\n".join([*warns, *lines]) or f"{f}: 本文に図が無い")
+        return 0
     if args.paragraphs:
         sys.argv = [sys.argv[0], "--paragraphs"] + [str(f) for f in args.files]
         return verbosity.main()
