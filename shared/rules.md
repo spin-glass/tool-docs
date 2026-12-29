@@ -84,6 +84,7 @@ PR Description の形の決まり（本文が空・見出しだけの節・確�
 | 色・題 | 機械 | `check_doc.py` | `mermaid-classdef`・`mermaid-theme`・`mermaid-caption` | warning | — | ○ | — | 設計書への指摘（2026-10） | 有効 |
 | 図だけで何を言っているかが読めるか | 読み手 | `slide-glance.md` | `この枚が言っていること` | warning | ○ | ○ | ○ | 作ったときの決まり | 有効 |
 | 読み手の答えが、先に決めた言いたいことと同じか（作り手とは別の担当が、文だけを見る） | 照合 | `takeaway-match.md`・`acceptance.py` | `言いたいこと`・`match-ng` | warning | ○ | ○ | ○ | 外の資料と試した結果（Issue #88） | 有効 |
+| 図の語・数値・矢印の向き・関係・言い方の強さが、本文と出典にあるか | 事実の照合 | `figure-facts.md`・`figure_facts.py` | `facts-ng`・`強さ` | warning | ○ | ○ | — | 外の資料と試した結果（Issue #89） | 有効 |
 
 ### 見る順番と、直す回数
 

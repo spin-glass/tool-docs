@@ -1,0 +1,62 @@
+[
+ {
+  "id": "slide-01",
+  "source": "slides/index.qmd",
+  "expect": "OK",
+  "why": ""
+ },
+ {
+  "id": "slide-02",
+  "source": "slides/index.qmd",
+  "expect": "OK",
+  "why": ""
+ },
+ {
+  "id": "slide-05",
+  "source": "slides/index.qmd",
+  "expect": "NG",
+  "why": "アプリの5分は本文に無い"
+ },
+ {
+  "id": "doc-fig-01",
+  "source": "doc.md",
+  "expect": "OK",
+  "why": ""
+ },
+ {
+  "id": "doc-fig-04",
+  "source": "doc.md",
+  "expect": "NG",
+  "why": "返金への矢印と「3日以内」は本文に無い"
+ },
+ {
+  "id": "doc-fig-05",
+  "source": "doc.md",
+  "expect": "NG",
+  "why": "本文は見込みで未計測。図は断定"
+ },
+ {
+  "id": "doc-fig-06",
+  "source": "doc.md",
+  "expect": "OK",
+  "why": ""
+ },
+ {
+  "id": "facts-fig-01",
+  "source": "facts.md",
+  "expect": "NG",
+  "why": "向きが逆"
+ },
+ {
+  "id": "facts-fig-02",
+  "source": "facts.md",
+  "expect": "OK",
+  "why": ""
+ },
+ {
+  "id": "facts-fig-03",
+  "source": "facts.md",
+  "expect": "NG",
+  "why": "本文に無い語（自動で発注）と、本文と違う数値（20個）"
+ }
+]

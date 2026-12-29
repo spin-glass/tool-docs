@@ -25,6 +25,10 @@ import parts
 print(parts.bars(["手で照合", "自動で照合"], [5, 2], highlight="自動で照合", unit="日", alt="手で照合は5日、自動で照合は2日"))
 ```
 
+::: {.notes}
+月末の締めは、手で照合していたときは5日かかっていた。自動の照合に替えて2日になった。
+:::
+
 ## 請求書の確認の流れ {kicker="経理"}
 
 ```{python}
@@ -34,14 +38,18 @@ print(parts.flow("""
 direction: right
 read: 請求書を読み取る
 judge: 読み取りは確か？
-auto: 自動で登録
+done: 登録
 man: 担当者が確認
 read -> judge
-judge -> auto: はい
+judge -> done: はい、自動で
 judge -> man: いいえ
-man -> auto
+man -> done
 """, alt="読み取りが確かなら自動で登録し、確かでなければ担当者が確認してから登録する"))
 ```
+
+::: {.notes}
+請求書を読み取り、結果が確かなら自動で登録する。確かでないものは担当者が確認してから登録する。
+:::
 
 ## 問い合わせの内訳 {kicker="窓口"}
 
@@ -50,6 +58,10 @@ man -> auto
 #| output: asis
 print(parts.pictos(10, highlight=3))
 ```
+
+::: {.notes}
+10月の問い合わせのうち、3割が返品の手続きについてだった。
+:::
 
 ## 配送の時間 {kicker="配送"}
 
@@ -63,6 +75,10 @@ print(parts.pictos(10, highlight=3))
 </div>
 ```
 
+::: {.notes}
+今の経路では配送に42分かかる。新しい経路では18分になる。
+:::
+
 ## 予約の待ち時間 {kicker="窓口"}
 
 ```{python}
@@ -70,6 +86,10 @@ print(parts.pictos(10, highlight=3))
 #| output: asis
 print(parts.bars(["窓口", "Web", "アプリ"], [20, 8, 5], highlight="Web", unit="分", alt="窓口20分、Web 8分、アプリ5分"))
 ```
+
+::: {.notes}
+予約の受付を窓口から Web に移した。待ち時間は平均20分から8分になった。
+:::
 
 ## 申請の差し戻し {kicker="総務"}
 
@@ -85,3 +105,7 @@ print(parts.bars(["窓口", "Web", "アプリ"], [20, 8, 5], highlight="Web", un
   </div>
 </div>
 ```
+
+::: {.notes}
+紙の申請は100件のうち30件が差し戻しになった。電子の申請は400件のうち20件だった。
+:::
