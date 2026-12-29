@@ -688,6 +688,35 @@ class AudienceScope(unittest.TestCase):
                 self.assertEqual([r for r in got if r in ("source-internal", "gate-scope")], [])
 
 
+class OutsideSample(unittest.TestCase):
+    """外の聞き手に向けた架空のデッキ（tests/fixtures/outside）。機械の検査が見つけるのは出典の行だけで、残りは slide-reader が読む。"""
+
+    QMD = ROOT / "tests/fixtures/outside/index.qmd"
+
+    def issues(self, qmd: Path) -> list:
+        return [i for i in lint.check_deck(lint.parse_deck(qmd), NG) if i.rule == "source-internal"]
+
+    def test_internal_sources_are_found_on_two_slides(self):
+        deck = lint.parse_deck(self.QMD)
+        self.assertEqual([i.rule for i in lint.check_deck(deck, NG) if i.severity == "block"], [])
+        lines = self.QMD.read_text(encoding="utf-8").splitlines()
+        want = [n for n, line in enumerate(lines, 1) if line in ("[要件定義 §2.2、4月3日の打ち合わせの資料]{.source}", "[運用設計 §4.1]{.source}")]
+        self.assertEqual(len(want), 2)
+        self.assertEqual([i.line for i in self.issues(self.QMD)], want)
+
+    def test_quiet_without_the_scope(self):
+        with tempfile.TemporaryDirectory() as d:
+            qmd = Path(d) / "index.qmd"
+            qmd.write_text(self.QMD.read_text(encoding="utf-8").replace("<!-- audience-scope: outside -->", "<!-- 記録 -->"), encoding="utf-8")
+            self.assertEqual(self.issues(qmd), [])
+
+    def test_the_reader_gets_the_scope_and_the_reason_column(self):
+        texts = [t for _, t in lint.standalone_texts(lint.parse_deck(self.QMD))]
+        self.assertEqual(len(texts), 3)
+        self.assertTrue(all("聴衆の範囲: outside（書き手のチームの外）" in t for t in texts))
+        self.assertIn("REQ-03 のとおり", texts[2])
+
+
 class FeedbackRules2(unittest.TestCase):
     """受信箱 #16 の残り: 図の中の文字・1枚の要素の数・持ち帰る一言・人名・頼みごと・問い・相手次第の日付・目的・作業の理由。"""
 
