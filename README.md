@@ -185,6 +185,7 @@ decks/_template_confirm/          確認型スライドの雛形（kind: confirm
 decks/<name>/prepare.py, data/    （画像のデッキのみ）前処理と、その結果のスコア・サムネイル・出典
 scripts/publish.sh, wrangler.jsonc  全デッキを出力して Cloudflare に公開
 scripts/link_skills.sh            スキルとエージェントをユーザーレベルへリンクする（ほかのリポジトリから使うため）
+scripts/figure_cases.py           図を見る担当（サブエージェント）を、架空の図の見本12枚で評価する（tests/fixtures/figure_cases/）
 shared/                           スライドと解説動画で共有する仕組み：語の検査・前段の項目・検収の照合・Stop hook・画面の決まり（README.md に一覧）
 shared/rules.md                   決まりの台帳：どの規則がどの種類の文書（スライド・設計書・台本・そのほかの文）に、どの重さで効くか
 filters/progress.lua              YAML の progress: true で、章の番号と右上の進み具合（いまどこか）
