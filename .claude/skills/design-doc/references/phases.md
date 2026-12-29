@@ -136,7 +136,7 @@
 - **作業の経緯は本文に書かない。**「〜を1つの表にした」「組み替えの作業で」「試験のため仮に決めた」は報告に書く。付録は「原文 §3 → §4.1」の対応だけ。用語は意味が2つ以上ある語だけを使う章で説明する。原文に要件表が無ければ要件表の付録は作らない。
 - 原文の業務・要件は保持し、読み順と表現だけを変える。要件の削除・変更と、表現の変更を区別して本人に示す。「別マニュアル参照」で完成扱いにしない。
 - **1段落1論点、全角200字以内。** 段落は結論の文から始める。「適切に」「必要に応じて」「〜が重要である」は、誰が・いつ・何を・どの値で、に置き換える。置き換えられなければ削る。条件が3つ以上並ぶなら表か番号つきの箇条書きにする。
-- 検査: `python3 .claude/skills/design-doc/scripts/check_doc.py --render <案件>/design/<文書名>.md`（tool-docs の外なら `python3 ~/.claude/skills/design-doc/scripts/check_doc.py --render ...`）→ `design/_check/<文書名>-fig-NN.png` を Read で全枚目視（文字の重なり・はみ出し・右端の欠け・矢印の向き・色の意味）。VSCode の Markdown プレビューで見るには拡張機能「Markdown Preview Mermaid Support」が要る。Notion に貼る場合も Mermaid のコードブロックはそのまま図になる。
+- 検査: `python3 .claude/skills/design-doc/scripts/check_doc.py --render <案件>/design/<文書名>.md`（tool-docs の外なら `python3 ~/.claude/skills/design-doc/scripts/check_doc.py --render ...`）→ `design/_check/<文書名>-fig-NN.png` を Read で全枚目視（文字の重なり・はみ出し・右端の欠け・矢印の向き・色の意味）。VSCode の Markdown プレビューで見るには拡張機能「Markdown Preview Mermaid Support」が要る。Notion に貼る場合も Mermaid のコードブロックはそのまま図になる。図の確認の順番と、直す回数の上限は `shared/rules.md`「見る順番と、直す回数」。
 
 ## フェーズ3: 確認型スライド（`index.qmd`。slides の4フェーズに従う）
 
