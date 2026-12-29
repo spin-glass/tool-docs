@@ -162,7 +162,8 @@ python3 ~/.claude/skills/slides/scripts/send_feedback.py --location "lint_slides
 4. 判断が分かれるときは、推す案を1つ選んで進め、選んだ理由と戻し方を PR に書く（判断待ちで残さない。利用者の方針 2026-12-22）
 5. 直すときはこのリポジトリでブランチを切って PR を作り、マージ後に PR の URL を Issue に1行コメントして close する。PR の本文は `doc-rules` スキルの決まり（`references/pr.md`）で書き、検査を通す
 6. 採らない指摘は理由を1行コメントし、label `wontfix` を付けて close する
-7. 仕事の資料の中身や個人情報が書かれていたら、このリポジトリ（公開）へは写さず、Issue 側で伏せ字にする
+7. 最後に `python3 scripts/rule_report.py` を走らせる。止める候補・強める候補が出たら、その回の PR に書いて、台帳の「決まりを止めるとき」「指摘を決まりにするとき」に従って直す。「候補なし」なら何も書かない
+8. 仕事の資料の中身や個人情報が書かれていたら、このリポジトリ（公開）へは写さず、Issue 側で伏せ字にする
 
 ## 構成
 
@@ -188,6 +189,7 @@ decks/_template_confirm/          確認型スライドの雛形（kind: confirm
 decks/<name>/prepare.py, data/    （画像のデッキのみ）前処理と、その結果のスコア・サムネイル・出典
 scripts/publish.sh, wrangler.jsonc  全デッキを出力して Cloudflare に公開
 scripts/link_skills.sh            スキルとエージェントをユーザーレベルへリンクする（ほかのリポジトリから使うため）
+scripts/rule_report.py            決まりごとの効き目（出た文書・消えた・残った）を数え、止める候補と強める候補を出す
 scripts/figure_cases.py           図を見る担当（サブエージェント）を、架空の図の見本12枚で評価する（tests/fixtures/figure_cases/）
 shared/                           スライドと解説動画で共有する仕組み：語の検査・前段の項目・検収の照合・Stop hook・画面の決まり（README.md に一覧）
 shared/rules.md                   決まりの台帳：どの規則がどの種類の文書（スライド・設計書・台本・そのほかの文）に、どの重さで効くか

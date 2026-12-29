@@ -66,6 +66,7 @@ import brief  # noqa: E402  （shared/。verbosity が読む lint_slides が sys
 import acceptance  # noqa: E402  （同上）
 import figure_design  # noqa: E402  （同上）
 import figure_facts  # noqa: E402  （同上）
+import rulelog  # noqa: E402  （同上）
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 NUMBERED_RE = re.compile(r"^(\d+(?:\.\d+)*)\.?\s+")
@@ -757,6 +758,7 @@ def main() -> int:
     worst = 0
     for f in args.files:
         issues = check_document(f, render=args.render)
+        rulelog.record("design-doc", f, ((i.severity, i.rule) for i in issues))
         nb = sum(i.severity == "block" for i in issues)
         nw = sum(i.severity == "warning" for i in issues)
         for i in issues:

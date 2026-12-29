@@ -55,6 +55,7 @@ sys.path.insert(0, str(_SHARED))
 import acceptance as _accept  # noqa: E402
 import figure_design as _design  # noqa: E402
 import figure_facts as _facts  # noqa: E402
+import rulelog  # noqa: E402
 import brief  # noqa: E402
 import stophook  # noqa: E402
 import textcheck  # noqa: E402
@@ -2102,6 +2103,7 @@ def main() -> int:
             print(",".join(map(str, nums)) if nums else "")
             continue
         issues = check_deck(deck, ng, approved_baseline(f))
+        rulelog.record("slides", f, ((i.severity, i.rule) for i in issues))
         nb = sum(i.severity == "block" for i in issues)
         nw = len(issues) - nb
         for i in issues:

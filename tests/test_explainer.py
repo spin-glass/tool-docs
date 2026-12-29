@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 os.environ["TOOL_DOCS_NG_WORDS"] = os.path.join(tempfile.gettempdir(), "tool-docs-tests-no-user-ng.md")
+os.environ.setdefault("TOOL_DOCS_RULE_LOG", "off")          # 規則の記録に、テストの検査を混ぜない
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / ".claude/skills/explainer/scripts"
 sys.path[:0] = [str(SCRIPTS), str(ROOT / "shared")]

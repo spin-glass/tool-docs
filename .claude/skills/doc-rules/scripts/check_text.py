@@ -25,6 +25,7 @@ _SHARED = Path(__file__).resolve().parents[4] / "shared"
 if not (_SHARED / "textcheck.py").is_file():
     sys.exit(f"shared/ が見つからない: {_SHARED}（スキルはコピーせず、リポジトリへのリンクで入れる）")
 sys.path.insert(0, str(_SHARED))
+import rulelog  # noqa: E402
 import textcheck  # noqa: E402
 
 TITLE_LINE = 0          # 題の指摘は 0 行目として持つ（出力では「題」と書く）
@@ -170,6 +171,9 @@ def main(argv: list[str] | None = None) -> int:
         text = sys.stdin.read() if f == "-" else Path(f).read_text(encoding="utf-8", errors="replace")
         name = "（標準入力）" if f == "-" else f
         found = check(args.type, text, args.title, ng)
+        # PR の本文は一時フォルダに書くことが多いので、題で見分ける（題そのものは残らない）
+        rulelog.record(args.type, None if f == "-" else Path(f), ((x.severity, x.rule) for x in found),
+                       key=f"pr:{args.title}" if args.type == "pr" and args.title else None)
         for x in found:
             print(x.fmt(name))
         nb = sum(x.severity == "block" for x in found)

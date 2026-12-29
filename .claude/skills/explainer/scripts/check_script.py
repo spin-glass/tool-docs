@@ -36,6 +36,7 @@ if not (SHARED / "textcheck.py").is_file():
     sys.exit(f"tool-docs の shared/ が見つからない: {SHARED}（スキルはコピーせず、リポジトリへのリンクで入れる）")
 sys.path[:0] = [str(HERE), str(SHARED)]
 import acceptance  # noqa: E402
+import rulelog  # noqa: E402
 import brief  # noqa: E402
 import scriptmd  # noqa: E402
 import stophook  # noqa: E402
@@ -323,6 +324,7 @@ def main() -> int:
             continue
         script = scriptmd.parse(p)
         issues = check_script(script, ng, baseline_of(p))
+        rulelog.record("script", p, ((i.severity, i.rule) for i in issues))
         for i in issues:
             print(i.fmt(p))
         print(outline_list(script))
