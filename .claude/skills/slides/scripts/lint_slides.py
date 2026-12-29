@@ -8,6 +8,7 @@
                                                  # （_check/standalone/slide-NN.md。他の枚を知らない slide-reader に1枚ずつ読ませる）
   python lint_slides.py --text 説明.md             # qmd 以外の文（シートの見出し・説明の文・返事の下書き）に語の検査だけ
   python lint_slides.py --accept decks/foo/index.qmd  # 検収の記録（slide-reader・slide-glance の返事）を今の枚と比べる
+  python lint_slides.py --facts decks/foo/index.qmd   # 図の語・数値・矢印が本文・ノート・主張の表にあるかの照合
   python lint_slides.py --changed decks/foo/index.qmd # git の HEAD から変わった枚の PNG の番号（check_deck.sh --quick）
   python lint_slides.py --quick decks/foo/index.qmd   # <!-- pace: quick --> と同じ。止めるのは placeholder・無い画像・使わない語だけ
   python lint_slides.py                          # decks/**/index.qmd を全部
@@ -51,6 +52,7 @@ if not (_SHARED / "textcheck.py").is_file():
     sys.exit(f"tool-docs の shared/ が見つからない: {_SHARED}（スキルはコピーせず、リポジトリへのリンクで入れる）")
 sys.path.insert(0, str(_SHARED))
 import acceptance as _accept  # noqa: E402
+import figure_facts as _facts  # noqa: E402
 import brief  # noqa: E402
 import stophook  # noqa: E402
 import textcheck  # noqa: E402
@@ -1805,6 +1807,50 @@ def acceptance(deck: Deck) -> tuple[list[str], list[str]]:
     return _accept.compare(units, deck.path.parent / "_check" / "standalone")
 
 
+FACT_CALL_RE = re.compile(r"\b(?:parts\.(?:flow|bars|echart_bars|echart|stack|stat|interval|cards|steps|pictos)|figs\.\w+|archfig\.draw|schedule\.draw|plt\.|ax\.)")
+
+
+def figure_sources(s: Slide) -> tuple[str, str, list[str], list[str]]:
+    """枚の図のソース：(種類, コード, 箱, 矢印)。流れ図（parts.flow の D2・{mermaid}）は箱と矢印の一覧も出す。
+    写真を並べた図（imgfig）は、元の写真との確認が別にあるので入れない。"""
+    kinds, code, boxes, arrows = [], [], [], []
+    for info, body in s.cells:
+        if MERMAID_RE.match(info):
+            got = _facts.mermaid_parts(body)
+            kinds.append("Mermaid")
+        elif FACT_CALL_RE.search(body):
+            got = ([], [])
+            for src in re.findall(r'parts\.flow\(\s*r?"""(.*?)"""', body, re.S):
+                b, a = _facts.d2_parts(src)
+                got = (got[0] + b, got[1] + a)
+            kinds.append("D2" if got[0] else "コード")
+        else:
+            continue
+        code.append(body)
+        boxes += got[0]
+        arrows += got[1]
+    if "コード" in kinds:              # 箱と矢印だけでは足りない図があれば、ソースをそのまま渡す
+        boxes, arrows = [], []
+    return "・".join(dict.fromkeys(kinds)), "\n".join(code), boxes, arrows
+
+
+def facts(deck: Deck) -> tuple[list[str], list[str]]:
+    """図の中身と、同じ枚の見える文・ノート・主張の表の行の照合（shared/figure_facts.py）。"""
+    table = load_claims_for(deck.path.parent)[0] or {}
+    figs = []
+    for s in deck.slides:
+        kind, code, boxes, arrows = figure_sources(s)
+        if not code:
+            continue
+        text = [strip_md(s.title), *(re.sub(r"<!--.*?-->", "", t).rstrip() for _, t in s.body), *(t for _, t in s.notes)]
+        text += [c for _, c in s.comments if c.strip().startswith(("evidence", "denominator"))] + _facts.claim_lines(table, s.claims)
+        png = deck.path.parent / "_check" / f"slide-{png_number(deck, s):02d}.png"
+        figs.append(_facts.Fig(f"{s.index}枚目", f"slide-{s.index:02d}", png, kind, code, "\n".join(t for t in text if t.strip()), boxes, arrows))
+    if not figs:
+        return [], [f"{deck.path}: 照合する図が無い"]
+    return _facts.check(figs, deck.path.parent / "_check/standalone", "slide", deck.path, "slides")
+
+
 def changed_slides(deck: Deck) -> list[int] | None:
     """git の HEAD の版と比べて、変わった・増えた枚の PNG の番号。HEAD の版が読めなければ None。"""
     text = brief.head_text(deck.path)
@@ -1985,6 +2031,7 @@ def main() -> int:
                     help="本編の各枚の見える文を _check/standalone/slide-NN.md に1枚1ファイルで書き出す（slide-reader に1枚ずつ読ませる）")
     ap.add_argument("--accept", action="store_true",
                     help="検収の記録（slide-reader の返事・PNG だけを見た読み手の返事）を今の枚と比べる（check_deck.sh が描画のあとに呼ぶ）")
+    ap.add_argument("--facts", action="store_true", help="図の語・数値・矢印が、同じ枚の文・ノート・主張の表にあるかの照合")
     ap.add_argument("--quick", action="store_true", help="<!-- pace: quick --> と同じに扱う（止めるのは placeholder・image-missing・banned-word だけ）")
     ap.add_argument("--full", action="store_true", help="<!-- pace: quick --> のデッキでも、全部の block で止める")
     ap.add_argument("--changed", action="store_true",
@@ -2027,8 +2074,8 @@ def main() -> int:
                 png = deck.path.parent / "_check" / f"slide-{png_number(deck, s):02d}.png"
                 print(f"   {p}  ／ PNG {png}（版 {slide_version(s)}）")
             continue
-        if args.accept:
-            warns, lines = acceptance(deck)
+        if args.accept or args.facts:
+            warns, lines = (acceptance if args.accept else facts)(deck)
             print("\n".join(warns + lines))
             continue
         if args.changed:
