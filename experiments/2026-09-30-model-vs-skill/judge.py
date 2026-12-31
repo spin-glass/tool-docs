@@ -30,7 +30,7 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-WORK = Path(os.environ.get("MVS_WORK", Path(tempfile.gettempdir()) / "tool-slides-mvs"))
+WORK = Path(os.environ.get("MVS_WORK", Path(tempfile.gettempdir()) / "tool-docs-mvs"))
 EVAL = Path(os.environ.get("MVS_EVAL", WORK / "eval"))    # 評価者に見せる場所（条件が分かる名前を含めない）
 RESULTS = HERE / "results"
 KEY_SEED = 20260930

@@ -10,7 +10,7 @@
 **公開ページ（Cloudflare）**: https://tool-slides.toshihiro-engineer.workers.dev （作ったデッキの一覧。revealjs・PDF・pptx）
 ／ 検証の一覧: https://tool-slides.toshihiro-engineer.workers.dev/experiments/2026-09-30-model-vs-skill/
 
-以前の名前は `tool-slides`（2026-12-23 に改名）。古い URL は GitHub が転送する。手元の clone は `git remote set-url origin <新しい URL>` で直す。公開ページの URL は変えていない。
+以前の名前は `tool-slides`（2026-12-23 に改名）。古い URL は GitHub が転送する。手元の clone は `git remote set-url origin <新しい URL>` で直す。手元のフォルダ名も変えたときは、`scripts/link_skills.sh --list` が改名前の場所を指すリンクを「改名前のリンク」と表示するので、そのリンクを `rm` してから `scripts/link_skills.sh` を走らせ直す。公開ページの URL は変えていない。
 
 設計の根拠（規則と一次資料の対応）: `.claude/skills/slides/references/evidence.md`。
 

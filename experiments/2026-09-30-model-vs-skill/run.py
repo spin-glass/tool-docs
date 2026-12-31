@@ -6,7 +6,7 @@
     python run.py run change opus S4 1          # 追試の課題（変更の前後）。S4 は検証後に改訂したスキル
     python run.py list
 
-作業場所はリポジトリの外（環境変数 MVS_WORK。既定は $TMPDIR/tool-slides-mvs）に作る。
+作業場所はリポジトリの外（環境変数 MVS_WORK。既定は $TMPDIR/tool-docs-mvs）に作る。
 子プロセスには CLAUDE* の環境変数を渡さない（親セッションの effort などを引き継がないため）。
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-WORK = Path(os.environ.get("MVS_WORK", Path(tempfile.gettempdir()) / "tool-slides-mvs"))
+WORK = Path(os.environ.get("MVS_WORK", Path(tempfile.gettempdir()) / "tool-docs-mvs"))
 
 MODELS = {"fable": "claude-fable-5-1", "opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5",
           "haiku": "claude-haiku-4-5-20251001"}
