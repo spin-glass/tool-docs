@@ -256,6 +256,26 @@ class LinkScript(unittest.TestCase):
         self.assertFalse((home / "skills/slides").is_symlink())
         self.assertTrue((home / "skills/design-doc").is_symlink())
 
+    def test_links_from_before_the_rename_are_reported_and_left_alone(self):
+        """改名前（tool-slides）のフォルダを指すリンクと、tool-slides という名前のリンクは、表示するだけで触らない。"""
+        home = Path(tempfile.mkdtemp())
+        (home / "skills").mkdir()
+        (home / "agents").mkdir()
+        old_dir = "/nonexistent/dev/tool/tool-slides/.claude"
+        (home / "skills/slides").symlink_to(f"{old_dir}/skills/slides")              # 改名前のフォルダを指す（切れている）
+        (home / "agents/slide-reader.md").symlink_to(f"{old_dir}/agents/slide-reader.md")
+        (home / "skills/tool-slides").symlink_to(ROOT / ".claude/skills/slides")     # 名前が改名前
+        (home / "skills/other").symlink_to("/nonexistent/elsewhere/other")           # 関係のないリンクは出さない
+        for args in (("--list",), ()):
+            r = self.run_link(home, *args)
+            self.assertIn(f"改名前のリンク  skills/slides → {old_dir}/skills/slides", r.stdout)
+            self.assertIn("改名前のリンク  agents/slide-reader.md → ", r.stdout)
+            self.assertIn("改名前のリンク  skills/tool-slides → ", r.stdout)
+            self.assertNotIn("skills/other", r.stdout)
+            self.assertEqual(os.readlink(home / "skills/slides"), f"{old_dir}/skills/slides")   # 触らない
+            self.assertTrue((home / "skills/tool-slides").is_symlink())
+        self.assertNotIn("改名前のリンク", self.run_link(Path(tempfile.mkdtemp())).stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

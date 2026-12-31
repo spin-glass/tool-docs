@@ -22,7 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-WORK = Path(os.environ.get("MVS_WORK", Path(tempfile.gettempdir()) / "tool-slides-mvs"))
+WORK = Path(os.environ.get("MVS_WORK", Path(tempfile.gettempdir()) / "tool-docs-mvs"))
 RESULTS = HERE / "results"
 DECK = "decks/farm-errors"
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
